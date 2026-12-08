@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from functools import partial
+
 from fastmcp import FastMCP
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
+from cli import StartupOptions
 from ini import ini
 from logging_config import logger
 from mcp_server.lifespans import ztm_service_lifespan
@@ -28,26 +31,27 @@ Tool usage:
   routes from all of them.
 - Ask only for missing required information, never for a choice of stop IDs
   or codes. Clarify genuinely different places by name.
+- If a tool results contain delay, always inform the user about it.
 
 Limitations:
-- This server does not provide live departure information.
 - Do not infer departure times from stop or route search results.
 - The server's domain is Poznań public transport; it is not a general
   public transport service for other cities.
 """
 
 
-def create_server() -> FastMCP:
+def create_server(options: StartupOptions | None = None) -> FastMCP:
     """Create a configured server without starting its lifespan or transport."""
 
     logger.info("Creating MCP server")
+    options = options or StartupOptions()
 
     mcp = FastMCP(
         "ztm-poznan",
         instructions=SERVER_INSTRUCTIONS,
         strict_input_validation=True,
         mask_error_details=True,
-        lifespan=ztm_service_lifespan,
+        lifespan=partial(ztm_service_lifespan, options=options),
     )
 
     logger.debug("Mounting MCP tools")

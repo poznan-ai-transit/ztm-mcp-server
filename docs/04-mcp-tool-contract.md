@@ -2,8 +2,7 @@
 
 The tools serve GTFS timetables. On `origin/main` at `da7ce68` (checked
 25 November 2026), `get_departures` additionally provides available GTFS-RT
-departure updates; journey search remains static. This branch's runtime still
-predates those changes. The real-time fields below document main's behavior.
+departure updates. Journey search uses the scheduled timetable.
 Response types are defined in `src/mcp_server/schemas.py`; results below exclude
 MCP transport wrappers. The server supplies `ctx`; never include it in arguments.
 

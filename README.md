@@ -1,9 +1,9 @@
 # ztm-mcp-server
 
-An MCP server that lets AI assistants answer Poznań public transport questions using ZTM GTFS timetables. Latest `origin/main` also enriches departures with GTFS-RT delays, predicted times and cancellations when available; journey search remains timetable-based.
+An MCP server that lets AI assistants answer Poznań public transport questions using ZTM GTFS timetables. The server also enriches departures with GTFS-RT delays, predicted times and cancellations when available; journey search remains timetable-based.
 
 The capability descriptions below reflect `origin/main` at `da7ce68`, checked
-on 25 November 2026. This use-case branch has not incorporated that runtime code.
+on 25 November 2026.
 
 ## Use cases
 
@@ -46,6 +46,9 @@ pip install -r requirements.txt
 
 ```bash
 python src/main.py
+python src/main.py --schedule-url                  # dev: today's schedule
+python src/main.py --schedule-url https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile  # dev: download GTFS ZIP
+python src/main.py --schedule-file src/mock_data/mock_data.zip  # dev: local GTFS ZIP
 ```
 
 Test with MCP Inspector:
@@ -104,6 +107,13 @@ python examples/05_vehicle_dictionary.py
 
 ## API overview
 
+Routes and stops are available at the MCP resource
+`resource://ztm_static_storage/list_routes_and_stops/{date}`. The date is required in
+`YYYY-MM-DD` format, for example `2026-06-15`.
+
+The resource returns all routes and stops in the selected feed, including those without
+service on the selected day. Dates outside loaded feed coverage return an error.
+
 | Feed | Format | File |
 |---|---|---|
 | Static schedule | GTFS ZIP | `getGTFSFile` |
@@ -154,3 +164,4 @@ entirely against the bundled mock data — no network access required.
 | [docs/04-mcp-tool-contract.md](docs/04-mcp-tool-contract.md) | Tool inputs, outputs, JSON examples, identifier resolution, and errors |
 | [docs/05-mvp-implementation.md](docs/05-mvp-implementation.md) | Implemented capabilities and limitations |
 | [docs/06-use-cases.md](docs/06-use-cases.md) | Session-based scenarios, expected behavior, and assistant integrations |
+| [docs/06-multistep-eval-results.md](docs/06-multistep-eval-results.md) | Results and analysis of multi-step agent evaluations |

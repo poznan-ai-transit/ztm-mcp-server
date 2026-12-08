@@ -10,7 +10,6 @@ Capability status below reflects `origin/main` at `da7ce68`, checked on
 [PR #72](https://github.com/poznan-ai-transit/ztm-mcp-server/pull/72).
 The session examples predate this check; the real-time scenario below is an
 additional use case enabled by main, not a claim about those session results.
-This use-case branch has not incorporated main's runtime changes.
 
 ## Verification against the running MCP
 

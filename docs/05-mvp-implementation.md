@@ -3,7 +3,7 @@
 ## Purpose
 This document describes the implemented MVP scope and its current limitations.
 Capability status reflects `origin/main` at `da7ce68`, checked on 25 November
-2026; this use-case branch has not incorporated those runtime changes.
+2026.
 It complements `docs/02-mvp.md` (scope boundaries) and
 `docs/03-requirements.md` (requirements).
 

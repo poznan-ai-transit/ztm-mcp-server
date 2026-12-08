@@ -4,7 +4,7 @@ TypedDict keeps responses as ordinary dictionaries while giving FastMCP concrete
 JSON schemas. All fields are required; only explicitly nullable fields allow null.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 from typing_extensions import TypedDict
@@ -85,6 +85,14 @@ class ScheduledDeparture(TypedDict):
     direction_id: int
     stop_sequence: int
 
+    realtime: bool
+    departure_delay: int | None
+    realtime_departure_datetime: str | None
+    realtime_status: str | None
+    cancelled: bool
+    vehicle_id: str | None
+    accessibility: dict[str, Any] | None
+
 
 class DeparturesResponse(TypedDict):
     """Scheduled departures and the query context"""
@@ -99,5 +107,5 @@ class DeparturesResponse(TypedDict):
         Field(description="Inclusive Europe/Warsaw start time, HH:MM from 00:00 through 23:59."),
     ]
     direction_id: Literal[0, 1] | None
-    realtime: Literal[False]
+    realtime: bool
     departures: list[ScheduledDeparture]
