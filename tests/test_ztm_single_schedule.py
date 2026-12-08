@@ -13,6 +13,7 @@ import pytest
 import services.ztm_service as service_module
 from services.ztm_schedule_repository import WARSAW
 from services.ztm_service import GTFSArchive, ZTMService
+from services.ztm_vehicle_catalog import ZTMVehicleCatalog
 
 
 @pytest.fixture
@@ -64,6 +65,9 @@ def make_service(monkeypatch, feeds):
         monkeypatch.setattr("services.ztm_service.warsaw_today", lambda: date(2026, 6, 15))
         monkeypatch.setattr(service, "list_gtfs_archives", Mock(return_value=archives))
         monkeypatch.setattr(service, "get_static_gtfs", Mock(side_effect=rows.__getitem__))
+        monkeypatch.setattr(
+            service, "fetch_vehicle_catalog", Mock(return_value=ZTMVehicleCatalog())
+        )
         monkeypatch.setattr("services.ztm_service.threading.Thread", Mock())
         return service
 
@@ -222,6 +226,9 @@ def make_explicit_service(monkeypatch):
         service = ZTMService.instance()
         monkeypatch.setattr(
             service, "list_gtfs_archives", Mock(side_effect=AssertionError("No listing"))
+        )
+        monkeypatch.setattr(
+            service, "fetch_vehicle_catalog", Mock(return_value=ZTMVehicleCatalog())
         )
         monkeypatch.setattr("services.ztm_service.threading.Thread", Mock())
         monkeypatch.setattr("services.ztm_service.warsaw_today", lambda: date(2026, 11, 25))
