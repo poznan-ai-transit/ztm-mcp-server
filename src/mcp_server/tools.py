@@ -5,6 +5,7 @@ import re
 from dataclasses import asdict
 from datetime import date as calendar_date
 from datetime import datetime
+from operator import itemgetter
 from typing import Any
 
 from fastmcp import Context, FastMCP
@@ -16,8 +17,8 @@ from mcp_server.schemas import (
     Route,
     RouteSearchResult,
     ScheduledDeparture,
-    StopId,
-    StopMatch,
+    StopGroupId,
+    StopGroupMatch,
 )
 from services.ztm_connection_search import (
     ConnectionSearchRequest,
@@ -87,7 +88,7 @@ def _get_alerts_service(ctx: Context) -> ZTMServiceAlerts:
 @mcp_tools.tool()
 def search_stops(
     query: str, limit: int = 10, *, date: str | None = None, ctx: Context
-) -> list[StopMatch]:
+) -> list[StopGroupMatch]:
     """
     Search transit stops by name.
 
@@ -97,11 +98,8 @@ def search_stops(
     Before calling, obtain a stop name or place from the conversation. If missing, ask
     which stop and wait for the answer. Do not guess a name or use an empty query.
     Prefer exact name matches; keep different-name alternatives separate.
-    Same-name results are platforms, not ambiguity. Clarify different places by name.
-    Pass each applicable result's stop_id unchanged as a JSON string to
-    get_routes_for_stop or get_departures, preserving leading zeros.
-    Use stop_id, not stop_name, stop_code, or stop_sequence.
-    Blank queries are rejected. Limit must be an integer from 1 to 100.
+    Pass the group's group_id unchanged to get_routes_for_stop or get_departures.
+    Blank queries are rejected. Limit caps the number of names and must be from 1 to 100.
     No matching stops returns an empty list, not an error.
 
     Examples:
@@ -112,10 +110,20 @@ def search_stops(
     logger.debug("search_stops: query=%r limit=%d", query, limit)
     _validate_search(query, limit)
     schedule = _get_schedule(ctx, _parse_service_date(date))
-    matched_stops = [
-        {**asdict(match.stop), "score": match.score}
-        for match in schedule.fuzzy_search_stops(query, limit=limit)
-    ]
+    groups_by_name = {group.stop_name: group for group in schedule.get_all_stop_groups()}
+    matches = schedule.fuzzy_search_stops(query, limit=len(schedule.data.stops_by_id))
+    matched_stops: list[StopGroupMatch] = []
+    seen_names: set[str] = set()
+    for match in matches:
+        name = match.stop.stop_name
+        if name in seen_names:
+            continue
+        seen_names.add(name)
+        matched_stops.append(
+            {"group_id": groups_by_name[name].group_id, "stop_name": name, "score": match.score}
+        )
+        if len(matched_stops) == limit:
+            break
     logger.debug("search_stops returned %d stops", len(matched_stops))
     return matched_stops
 
@@ -150,26 +158,29 @@ def search_routes(
 
 
 @mcp_tools.tool()
-def get_routes_for_stop(stop_id: StopId, *, date: str | None = None, ctx: Context) -> list[Route]:
-    """List static routes serving a stop. Resolve stop_id with search_stops first.
+def get_routes_for_stop(
+    group_id: StopGroupId, *, date: str | None = None, ctx: Context
+) -> list[Route]:
+    """List unique static routes serving all platforms in a stop group.
 
-    Optional date (YYYY-MM-DD) selects a feed, defaulting to today in Europe/Warsaw.
-    Resolve stop_id using that same date. This lists routes in the selected feed,
-    regardless of their operating date within that feed.
+    Resolve group_id with search_stops using the same date (YYYY-MM-DD).
+    The date defaults to today in Europe/Warsaw. Routes are listed from
+    the selected feed regardless of their operating date within that feed.
     If the stop is missing from the conversation, ask which stop and wait for
-    the answer. Reuse a previously resolved stop_id when applicable; never
-    invent one. This lookup does not require a line, date, or time.
-    For line lists, query every returned same-name platform and deduplicate routes.
-    Pass stop_id unchanged as a JSON string, preserving leading zeros;
-    do not substitute a stop name, stop_code, or stop_sequence.
+    the answer. Reuse an applicable group_id from search_stops.
     """
-    logger.debug("get_routes_for_stop: stop_id=%r", stop_id)
+    logger.debug("get_routes_for_stop: group_id=%r", group_id)
     schedule = _get_schedule(ctx, _parse_service_date(date))
-    if schedule.get_stop(stop_id) is None:
-        raise ToolError("Unknown stop_id. Use search_stops to find a valid stop.")
-    routes = schedule.get_routes_for_stop(stop_id)
+    group = schedule.get_stop_group(group_id)
+    if group is None:
+        raise ToolError("Unknown group_id. Use search_stops to find a valid stop group.")
+    routes = {
+        route.route_id: route
+        for stop_id in group.stop_ids
+        for route in schedule.get_routes_for_stop(stop_id)
+    }
     logger.debug("get_routes_for_stop returned %d routes", len(routes))
-    return [asdict(route) for route in sorted(routes, key=lambda route: route.route_id)]
+    return [asdict(routes[route_id]) for route_id in sorted(routes)]
 
 
 def _enrich_departure_with_realtime(
@@ -249,7 +260,7 @@ def _enrich_departure_with_realtime(
 
 @mcp_tools.tool()
 def get_departures(
-    stop_id: StopId,
+    group_id: StopGroupId,
     route_id: str,
     date: str,
     time: str,
@@ -263,25 +274,24 @@ def get_departures(
     Before calling, obtain the stop, line, service date, and time from the
     conversation. Ask one concise question for missing details and wait for
     the answer. Reuse provided details and previously resolved IDs; never
-    guess them. Check applicable same-name platforms and merge departures without duplicates.
+    guess them. Results cover all platforms in the group.
     Direction and limit are optional and do not require clarification.
 
-    Resolve IDs using search_stops and search_routes with this same date. Pass stop_id unchanged
-    as a JSON string, preserving leading zeros; do not substitute a stop name,
-    stop_code, or stop_sequence. Date is the GTFS service
+    Resolve group_id and route_id using search_stops and search_routes with this
+    same date. Pass the IDs unchanged. Date is the GTFS service
     day (YYYY-MM-DD), and time is HH:MM (00:00 through 23:59), inclusive.
     Overnight departures may exceed 24:00 and belong to that service day;
     departure_datetime shows their actual calendar date. This does not search
     previous or subsequent service days. Times use Europe/Warsaw local time;
     departure_datetime has no UTC offset and must not be interpreted as UTC.
-    Limit must be an integer from 1 to 100. No live delays are provided.
+    Limit caps the combined results and must be an integer from 1 to 100.
     Direction is optional (0 or 1).
     Dates outside the loaded schedules are rejected with the supported date ranges.
     An empty departures list means no matching departures in that service day.
     """
     logger.debug(
-        "get_departures: stop_id=%r route_id=%r date=%r time=%r direction_id=%r limit=%d",
-        stop_id,
+        "get_departures: group_id=%r route_id=%r date=%r time=%r direction_id=%r limit=%d",
+        group_id,
         route_id,
         date,
         time,
@@ -297,21 +307,38 @@ def get_departures(
 
     schedule = _get_schedule(ctx, day)
 
-    stop = schedule.get_stop(stop_id)
+    group = schedule.get_stop_group(group_id)
     route = schedule.get_route(route_id)
-    if stop is None:
-        raise ToolError("Unknown stop_id. Use search_stops to find a valid stop.")
+    if group is None:
+        raise ToolError("Unknown group_id. Use search_stops to find a valid stop group.")
     if route is None:
         raise ToolError("Unknown route_id. Use search_routes to find a valid line.")
     hour, minute = map(int, time.split(":"))
-    departures = schedule.get_next_departures(
-        stop_id,
-        hour * 3600 + minute * 60,
-        day,
-        limit=limit,
-        route_id=route_id,
-        direction_id=direction_id,
-    )
+    platform_departures = [
+        departure
+        for stop_id in group.stop_ids
+        for departure in schedule.get_next_departures(
+            stop_id,
+            hour * 3600 + minute * 60,
+            day,
+            # Include every candidate so duplicate records cannot consume the shared limit.
+            limit=len(schedule.data.departures_by_stop.get(stop_id, ())),
+            route_id=route_id,
+            direction_id=direction_id,
+        )
+    ]
+    departures = []
+    seen_visits: set[tuple[str, int]] = set()
+    for departure in sorted(
+        platform_departures, key=itemgetter("departure_datetime", "trip_id", "stop_sequence")
+    ):
+        visit = (departure["trip_id"], departure["stop_sequence"])
+        if visit in seen_visits:
+            continue
+        seen_visits.add(visit)
+        departures.append(departure)
+        if len(departures) == limit:
+            break
 
     # Retrieve the realtime service from the MCP lifespan context.
     request_context = ctx.request_context
@@ -343,8 +370,8 @@ def get_departures(
     )
 
     return {
-        "stop_id": stop.stop_id,
-        "stop_name": stop.stop_name,
+        "group_id": group.group_id,
+        "stop_name": group.stop_name,
         "route_id": route.route_id,
         "route_short_name": route.route_short_name,
         "date": date,
@@ -371,8 +398,8 @@ def search_connection(
 
     Before calling, obtain both stop IDs, the service date, and departure
     time from the conversation. Ask one concise question for missing details.
-    Reuse previously resolved stop IDs; never invent them. Resolve stop IDs
-    using search_stops with this same date and clarify ambiguous matches.
+    Use GTFS platform IDs from list_routes_and_stops with this same date.
+    Reuse previously resolved platform IDs and clarify ambiguous matches.
 
     Date is the GTFS service day (YYYY-MM-DD).
     Time is HH:MM (00:00 through 23:59), inclusive.
@@ -417,10 +444,12 @@ def search_connection(
 
     # Validate stop IDs before searching.
     if schedule.get_stop(from_stop_id) is None:
-        raise ToolError("Unknown origin stop_id. Use search_stops to find a valid stop.")
+        raise ToolError("Unknown origin stop_id. Use list_routes_and_stops to find a platform.")
 
     if schedule.get_stop(to_stop_id) is None:
-        raise ToolError("Unknown destination stop_id. Use search_stops to find a valid stop.")
+        raise ToolError(
+            "Unknown destination stop_id. Use list_routes_and_stops to find a platform."
+        )
 
     departure_time = datetime.strptime(
         f"{day.isoformat()} {time}",
@@ -459,7 +488,7 @@ def search_connection(
 @mcp_tools.tool()
 def get_service_alerts(
     route_id: str | None = None,
-    stop_id: StopId | None = None,
+    stop_id: str | None = None,
     active_only: bool = True,
     limit: int = 20,
     *,
@@ -469,8 +498,8 @@ def get_service_alerts(
 
     Optional filters:
     - route_id: filter alerts affecting a specific line (resolve via search_routes first).
-    - stop_id: filter alerts affecting a specific stop (resolve via search_stops first;
-      preserve leading zeros).
+    - stop_id: filter alerts by an exact GTFS platform ID from list_routes_and_stops.
+      Preserve leading zeros.
     - active_only: when True (default), returns only alerts currently in effect in
       Europe/Warsaw; set to False to include scheduled upcoming or recently ended alerts.
     - limit: integer from 1 to 100 (default 20).
