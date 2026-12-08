@@ -419,13 +419,13 @@ def test_unknown_trip_is_ignored(realtime_service):
 
 
 def test_get_vehicle_id_from_vehicle_positions_without_delays(realtime_service):
-    """Vehicle positions should map trips to vehicle_id even when no trip updates exist."""
+    """Vehicle positions should map (trip_id, service_date) strictly without leaking across dates"""
 
     empty_tu_feed = gtfs_realtime_pb2.FeedMessage()
     vp_feed = make_vehicle_positions_feed(
         [
             ("T1", SERVICE_DAY.strftime("%Y%m%d"), "3011"),
-            ("3_9999", None, "3022"),
+            ("3_9999^N+", SERVICE_DAY.strftime("%Y%m%d"), "3022"),
         ]
     )
 
@@ -435,8 +435,10 @@ def test_get_vehicle_id_from_vehicle_positions_without_delays(realtime_service):
 
     assert realtime_service.get_trip_updates("T1", SERVICE_DAY) is None
     assert realtime_service.get_vehicle_id("T1", SERVICE_DAY) == "3011"
-    # Base trip_id before '^' suffix resolves when start_date was omitted
     assert realtime_service.get_vehicle_id("3_9999^N+", SERVICE_DAY) == "3022"
+    # Must not return today's vehicle when querying another service day (e.g. tomorrow)
+    assert realtime_service.get_vehicle_id("T1", SERVICE_DAY + timedelta(days=1)) is None
+    assert realtime_service.get_vehicle_id("3_9999", SERVICE_DAY) is None
     assert realtime_service.get_vehicle_id("T3", SERVICE_DAY) is None
 
 

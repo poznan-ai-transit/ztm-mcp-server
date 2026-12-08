@@ -81,8 +81,6 @@ class RealtimeSnapshot:
     feed_timestamp: datetime | None
     trips: Mapping[tuple[str, date], RealtimeTripUpdate]
     vehicles_by_trip: Mapping[tuple[str, date], str] = field(default_factory=lambda: _EMPTY_MAPPING)
-    vehicles_by_trip_id: Mapping[str, str] = field(default_factory=lambda: _EMPTY_MAPPING)
-    vehicles_by_base_trip_id: Mapping[str, str] = field(default_factory=lambda: _EMPTY_MAPPING)
 
 
 # ---------------------------------------------------------------------------
@@ -185,10 +183,6 @@ class ZTMRealtimeDelays:
                 return None
         return default_day
 
-    @staticmethod
-    def _base_trip_id(trip_id: str) -> str:
-        return trip_id.split("^", 1)[0]
-
     def _build_snapshot(
         self,
         feed: gtfs_realtime_pb2.FeedMessage,
@@ -205,8 +199,6 @@ class ZTMRealtimeDelays:
 
         today_local = datetime.now(POZNAN_TZ).date()
         vehicles_by_trip: dict[tuple[str, date], str] = {}
-        vehicles_by_trip_id: dict[str, str] = {}
-        vehicles_by_base_trip_id: dict[str, str] = {}
 
         if vehicle_feed is not None:
             for entity in vehicle_feed.entity:
@@ -226,8 +218,6 @@ class ZTMRealtimeDelays:
                     continue
 
                 vehicles_by_trip[(trip_id, service_day)] = vehicle_id
-                vehicles_by_trip_id[trip_id] = vehicle_id
-                vehicles_by_base_trip_id[self._base_trip_id(trip_id)] = vehicle_id
 
         trips: dict[tuple[str, date], RealtimeTripUpdate] = {}
 
@@ -420,8 +410,6 @@ class ZTMRealtimeDelays:
             feed_timestamp=feed_timestamp,
             trips=MappingProxyType(trips),
             vehicles_by_trip=MappingProxyType(vehicles_by_trip),
-            vehicles_by_trip_id=MappingProxyType(vehicles_by_trip_id),
-            vehicles_by_base_trip_id=MappingProxyType(vehicles_by_base_trip_id),
         )
 
     # -----------------------------------------------------------------------
@@ -500,11 +488,7 @@ class ZTMRealtimeDelays:
         snapshot = self.snapshot
         if snapshot is None:
             return None
-        return (
-            snapshot.vehicles_by_trip.get((trip_id, service_date))
-            or snapshot.vehicles_by_trip_id.get(trip_id)
-            or snapshot.vehicles_by_base_trip_id.get(self._base_trip_id(trip_id))
-        )
+        return snapshot.vehicles_by_trip.get((trip_id, service_date))
 
     def get_trip_updates(
         self,

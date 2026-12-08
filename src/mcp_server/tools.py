@@ -72,7 +72,8 @@ def _get_vehicle_catalog(ctx: Context) -> ZTMVehicleCatalog | None:
     if request_context is None:
         return None
     return request_context.lifespan_context.get("ztm_vehicle_catalog")
-  
+
+
 def _get_alerts_service(ctx: Context) -> ZTMServiceAlerts:
     request_context = ctx.request_context
     if request_context is None:
