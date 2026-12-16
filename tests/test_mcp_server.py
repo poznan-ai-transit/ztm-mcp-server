@@ -27,12 +27,29 @@ from services.ztm_service import ZTMService
 from services.ztm_static_schedule import ZTMStaticSchedule
 
 
+def _group_id(schedule, platform_id):
+    return next(
+        group.group_id for group in schedule.get_all_stop_groups() if platform_id in group.stop_ids
+    )
+
+
 def test_search_stops_uses_schedule_wrapper(sample_gtfs):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     results = search_stops("zabink", date="2026-06-15", ctx=_ctx_for_schedule(schedule))
     assert results
-    assert results[0]["stop_id"] == "S2"
+    assert results[0]["group_id"] == _group_id(schedule, "S2")
     assert results[0]["stop_name"] == "Żabinko"
+
+
+def test_stop_search_limit_counts_names_with_many_platforms(sample_gtfs):
+    platform = sample_gtfs["stops"][0]
+    sample_gtfs["stops"].extend({**platform, "stop_id": f"extra-{i}"} for i in range(10))
+    sample_gtfs["stops"].append({**platform, "stop_id": "nearby", "stop_name": "Rynek Dworzec"})
+    schedule = ZTMStaticSchedule.load(sample_gtfs)
+
+    results = search_stops("Rynek", limit=2, date="2026-06-15", ctx=_ctx_for_schedule(schedule))
+    assert [row["stop_name"] for row in results] == ["Rynek", "Rynek Dworzec"]
+    assert results[0]["group_id"] == _group_id(schedule, "S1")
 
 
 def test_search_routes_uses_schedule_wrapper(sample_gtfs):
@@ -75,10 +92,53 @@ def test_search_accepts_limit_boundaries(sample_gtfs, search, query, limit):
     )
 
 
+def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
+    sample_gtfs["feed_info"][0]["feed_end_date"] = "20260614"
+    earlier_schedule = ZTMStaticSchedule.load(sample_gtfs)
+    sample_gtfs["feed_info"][0]["feed_start_date"] = "20260615"
+    sample_gtfs["feed_info"][0]["feed_end_date"] = "20260630"
+    sample_gtfs["stops"][1]["stop_name"] = "Rynek"
+    overnight = next(row for row in sample_gtfs["stop_times"] if row["trip_id"] == "T2")
+    overnight["stop_id"] = "S2"
+    first = sample_gtfs["stop_times"][0]
+    sample_gtfs["stop_times"].append({**first, "stop_id": "S2"})
+    schedule = ZTMStaticSchedule.load(sample_gtfs)
+    repository = ScheduleRepository(
+        [
+            ScheduleEntry("first.zip", datetime(2026, 6, 1, tzinfo=WARSAW), earlier_schedule),
+            ScheduleEntry("second.zip", datetime(2026, 6, 15, tzinfo=WARSAW), schedule),
+        ]
+    )
+    ctx = _ctx_with(repository)
+    day = "2026-06-15"
+
+    (match,) = search_stops("Rynek", limit=1, date=day, ctx=ctx)
+    group_id = match["group_id"]
+    routes = get_routes_for_stop(group_id, date=day, ctx=ctx)
+    assert [route["route_id"] for route in routes] == ["R1", "R2"]
+
+    assert search_stops("zabinko", date="2026-06-12", ctx=ctx)[0]["stop_name"] != "Rynek"
+    earlier = get_departures(group_id, "R1", "2026-06-12", "05:00", ctx=ctx)
+    assert [row["departure_time"] for row in earlier["departures"]] == ["05:38:00", "25:30:00"]
+
+    result = get_departures(group_id, "R1", day, "05:00", limit=3, ctx=ctx)
+    assert result["group_id"] == group_id
+    assert [row["departure_time"] for row in result["departures"]] == [
+        "05:38:00",
+        "05:43:00",
+        "25:30:00",
+    ]
+
+
 def test_departures_filter_line_before_limit(sample_gtfs):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     result = get_departures(
-        "S2", "R2", "2026-06-15", "05:00", limit=1, ctx=_ctx_for_schedule(schedule)
+        _group_id(schedule, "S2"),
+        "R2",
+        "2026-06-15",
+        "05:00",
+        limit=1,
+        ctx=_ctx_for_schedule(schedule),
     )
     assert result["stop_name"] == "Żabinko"
     assert result["route_short_name"] == "2"
@@ -91,7 +151,7 @@ def test_departures_filter_direction_before_limit(sample_gtfs):
     sample_gtfs["trips"][1]["direction_id"] = "1"
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     result = get_departures(
-        "S1",
+        _group_id(schedule, "S1"),
         "R1",
         "2026-06-15",
         "05:00",
@@ -115,9 +175,9 @@ def test_departures_filter_direction_before_limit(sample_gtfs):
 def test_departures_no_matching_service(sample_gtfs, stop, route, day, time, direction):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     assert (
-        get_departures(stop, route, day, time, direction, ctx=_ctx_for_schedule(schedule))[
-            "departures"
-        ]
+        get_departures(
+            _group_id(schedule, stop), route, day, time, direction, ctx=_ctx_for_schedule(schedule)
+        )["departures"]
         == []
     )
 
@@ -128,7 +188,9 @@ def test_departures_reject_dates_outside_dataset(sample_gtfs, day):
     with pytest.raises(
         ToolError, match=r"Supported date ranges \(inclusive\): 2026-06-01 to 2026-06-30"
     ) as exc:
-        get_departures("S1", "R1", day, "05:00", ctx=_ctx_for_schedule(schedule))
+        get_departures(
+            _group_id(schedule, "S1"), "R1", day, "05:00", ctx=_ctx_for_schedule(schedule)
+        )
     assert day in str(exc.value)
 
 
@@ -143,7 +205,9 @@ def test_departures_accept_feed_boundaries_and_overnight_trips(
     sample_gtfs, day, departure_datetime
 ):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
-    result = get_departures("S1", "R1", day, "23:00", ctx=_ctx_for_schedule(schedule))
+    result = get_departures(
+        _group_id(schedule, "S1"), "R1", day, "23:00", ctx=_ctx_for_schedule(schedule)
+    )
     assert result["departures"][0]["departure_datetime"] == departure_datetime
 
 
@@ -153,15 +217,17 @@ def test_departures_calendar_exceptions_and_inclusive_time(sample_gtfs):
         {"service_id": "WKD", "date": "20260615", "exception_type": "2"},
     ]
     schedule = ZTMStaticSchedule.load(sample_gtfs)
-    result = get_departures("S2", "R2", "2026-06-14", "06:10", ctx=_ctx_for_schedule(schedule))
+    result = get_departures(
+        _group_id(schedule, "S2"), "R2", "2026-06-14", "06:10", ctx=_ctx_for_schedule(schedule)
+    )
     assert result == get_departures(
-        "S2", "R2", "2026-06-14", "06:10", ctx=_ctx_for_schedule(schedule)
+        _group_id(schedule, "S2"), "R2", "2026-06-14", "06:10", ctx=_ctx_for_schedule(schedule)
     )
     assert result["departures"][0]["departure_time"] == "06:10:00"
     assert (
-        get_departures("S2", "R2", "2026-06-15", "06:10", ctx=_ctx_for_schedule(schedule))[
-            "departures"
-        ]
+        get_departures(
+            _group_id(schedule, "S2"), "R2", "2026-06-15", "06:10", ctx=_ctx_for_schedule(schedule)
+        )["departures"]
         == []
     )
 
@@ -180,14 +246,14 @@ def test_departures_calendar_exceptions_and_inclusive_time(sample_gtfs):
         {"limit": True},
         {"limit": 1.5},
         {"direction_id": 2},
-        {"stop_id": "missing"},
+        {"group_id": "missing"},
         {"route_id": "missing"},
     ],
 )
 def test_departures_invalid_input(sample_gtfs, override):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     arguments = {
-        "stop_id": "S2",
+        "group_id": _group_id(schedule, "S2"),
         "route_id": "R2",
         "date": "2026-06-15",
         "time": "06:10",
@@ -198,10 +264,14 @@ def test_departures_invalid_input(sample_gtfs, override):
 
 def test_routes_for_stop_are_sorted_and_serializable(sample_gtfs):
     schedule = ZTMStaticSchedule.load(sample_gtfs)
-    result = get_routes_for_stop("S2", date="2026-06-15", ctx=_ctx_for_schedule(schedule))
+    result = get_routes_for_stop(
+        _group_id(schedule, "S2"), date="2026-06-15", ctx=_ctx_for_schedule(schedule)
+    )
     assert [r["route_id"] for r in result] == ["R1", "R2"]
     assert result[0]["route_short_name"] == "1"
-    assert result == get_routes_for_stop("S2", date="2026-06-15", ctx=_ctx_for_schedule(schedule))
+    assert result == get_routes_for_stop(
+        _group_id(schedule, "S2"), date="2026-06-15", ctx=_ctx_for_schedule(schedule)
+    )
     with pytest.raises(ToolError, match="search_stops"):
         get_routes_for_stop("missing", date="2026-06-15", ctx=_ctx_for_schedule(schedule))
 
@@ -240,14 +310,12 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             assert all("ctx" not in tool.inputSchema["properties"] for tool in tools)
             by_name = {tool.name: tool for tool in tools}
             for name in ("get_routes_for_stop", "get_departures"):
-                stop_id_schema = by_name[name].inputSchema["properties"]["stop_id"]
-                assert stop_id_schema["type"] == "string"
-                assert "stop_id" in by_name[name].inputSchema["required"]
-                assert "search_stops" in stop_id_schema["description"]
-                assert "leading zeros" in stop_id_schema["description"]
-                assert "stop_sequence" in stop_id_schema["description"]
+                group_id_schema = by_name[name].inputSchema["properties"]["group_id"]
+                assert group_id_schema["type"] == "string"
+                assert "group_id" in by_name[name].inputSchema["required"]
+                assert "search_stops" in group_id_schema["description"]
             for name, fields in (
-                ("search_stops", {"stop_id", "stop_code", "score"}),
+                ("search_stops", {"group_id", "stop_name", "score"}),
                 ("search_routes", {"route_id", "directions", "score"}),
                 ("get_routes_for_stop", {"route_id", "agency_id", "route_type"}),
             ):
@@ -274,14 +342,20 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             )
             names = {tool.name for tool in tools}
             stops = await client.call_tool("search_stops", {"query": "Rynek", "date": "2026-06-15"})
-            assert stops.structured_content["result"][0]["stop_id"] == "S1"
+            assert stops.structured_content["result"][0]["group_id"] == _group_id(schedule, "S1")
+            stops = await client.call_tool(
+                "search_stops", {"query": "zabinko", "date": "2026-06-15"}
+            )
+            (match,) = stops.structured_content["result"]
+            assert set(match) == {"group_id", "stop_name", "score"}
+            group_id = match["group_id"]
             found_routes = await client.call_tool(
                 "search_routes", {"query": "R1", "date": "2026-06-15"}
             )
             assert found_routes.structured_content["result"][0]["route_id"] == "R1"
             assert {"get_departures", "get_routes_for_stop"} <= names
             departure_arguments = {
-                "stop_id": "S2",
+                "group_id": group_id,
                 "route_id": "R2",
                 "date": "2026-06-15",
                 "time": "06:10",
@@ -295,7 +369,7 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
                     "get_departures", departure_arguments | {"date": "2026-07-01"}
                 )
             routes = await client.call_tool(
-                "get_routes_for_stop", {"stop_id": "S2", "date": "2026-06-15"}
+                "get_routes_for_stop", {"group_id": group_id, "date": "2026-06-15"}
             )
             assert [r["route_id"] for r in routes.structured_content["result"]] == ["R1", "R2"]
 

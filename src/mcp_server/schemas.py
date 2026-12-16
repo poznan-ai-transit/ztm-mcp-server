@@ -9,33 +9,17 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 from typing_extensions import TypedDict
 
-StopId = Annotated[
+StopGroupId = Annotated[
     str,
-    Field(
-        description=(
-            "Exact GTFS stop_id returned by search_stops. Pass unchanged as a JSON string, "
-            "preserving leading zeros. Do not pass a stop name, stop_code, or stop_sequence. "
-            "Reuse a previously resolved ID when applicable; never invent one. "
-            "Clarify only genuinely different places by name."
-        ),
-    ),
+    Field(description="Exact group_id returned by search_stops for the same service date."),
 ]
 
 
-class Stop(TypedDict):
-    """A stop from the loaded static GTFS dataset."""
+class StopGroupMatch(TypedDict):
+    """One named stop group and its similarity score."""
 
-    stop_id: StopId
-    stop_code: str
+    group_id: StopGroupId
     stop_name: str
-    stop_lat: float
-    stop_lon: float
-    zone_id: str
-
-
-class StopMatch(Stop):
-    """A stop search result with its similarity score."""
-
     score: float
 
 
@@ -97,7 +81,7 @@ class ScheduledDeparture(TypedDict):
 class DeparturesResponse(TypedDict):
     """Scheduled departures and the query context"""
 
-    stop_id: StopId
+    group_id: StopGroupId
     stop_name: str
     route_id: str
     route_short_name: str

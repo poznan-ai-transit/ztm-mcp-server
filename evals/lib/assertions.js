@@ -19,14 +19,14 @@ function idsFromSearch(output, ctx) {
   for (const d of deps) {
     const before = cs.slice(0, cs.indexOf(d));
     const a = d.args || {};
-    for (const k of ['stop_id', 'route_id', 'date', 'time']) {
+    for (const k of ['group_id', 'route_id', 'date', 'time']) {
       if (!a[k]) return fail(`get_departures missing required arg: ${k}`);
     }
-    if (typeof a.stop_id !== 'string') return fail('stop_id must be a JSON string (leading zeros)');
-    const stop = a.stop_id;
+    if (typeof a.group_id !== 'string') return fail('group_id must be a JSON string');
+    const stop = a.group_id;
     const route = String(a.route_id);
-    if (!before.some((c) => c.name === 'search_stops' && hasId(c.result, 'stop_id', stop)))
-      return fail(`stop_id ${stop} not found in any earlier search_stops result`);
+    if (!before.some((c) => c.name === 'search_stops' && hasId(c.result, 'group_id', stop)))
+      return fail(`group_id ${stop} not found in any earlier search_stops result`);
     if (!before.some((c) => ['search_routes', 'get_routes_for_stop'].includes(c.name)
         && hasId(c.result, 'route_id', route)))
       return fail(`route_id ${route} not found in any earlier route lookup result`);
