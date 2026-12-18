@@ -54,6 +54,8 @@ from hashlib import sha256
 
 from logging_config import logger
 
+_TRANSPORT_MODES = {0: "tram", 3: "bus"}
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -779,6 +781,9 @@ class ZTMStaticSchedule:
                     "trip_id": trip_id,
                     "route_id": trip.route_id,
                     "route_short_name": route.route_short_name if route else trip.route_id,
+                    "transport_mode": (
+                        _TRANSPORT_MODES.get(route.route_type, "unknown") if route else "unknown"
+                    ),
                     "trip_headsign": trip.trip_headsign,
                     "direction_id": trip.direction_id,
                     "stop_sequence": stop_sequence,

@@ -65,6 +65,7 @@ class ScheduledDeparture(TypedDict):
     trip_id: str
     route_id: str
     route_short_name: str
+    transport_mode: Literal["tram", "bus", "unknown"]
     trip_headsign: str
     direction_id: int
     stop_sequence: int
