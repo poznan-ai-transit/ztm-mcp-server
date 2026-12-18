@@ -98,6 +98,7 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
     sample_gtfs["feed_info"][0]["feed_start_date"] = "20260615"
     sample_gtfs["feed_info"][0]["feed_end_date"] = "20260630"
     sample_gtfs["stops"][1]["stop_name"] = "Rynek"
+    sample_gtfs["routes"][0]["route_type"] = "0"
     overnight = next(row for row in sample_gtfs["stop_times"] if row["trip_id"] == "T2")
     overnight["stop_id"] = "S2"
     first = sample_gtfs["stop_times"][0]
@@ -128,6 +129,10 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
         "05:43:00",
         "25:30:00",
     ]
+    assert [row["transport_mode"] for row in result["departures"]] == ["tram"] * 3
+
+    bus = get_departures(group_id, "R2", day, "05:00", ctx=ctx)
+    assert [row["transport_mode"] for row in bus["departures"]] == ["bus"]
 
 
 def test_departures_filter_line_before_limit(sample_gtfs):
@@ -337,6 +342,7 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             departures_schema = _resolve_schema(schema, response["properties"]["departures"])
             assert departures_schema["type"] == "array"
             departure = _resolve_schema(schema, departures_schema["items"])
+            assert "transport_mode" in departure["required"]
             assert {"departure_time", "departure_datetime", "stop_sequence"} <= (
                 departure["properties"].keys()
             )
@@ -362,6 +368,7 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             }
             departures = await client.call_tool("get_departures", departure_arguments)
             assert departures.structured_content["departures"][0]["departure_time"] == "06:10:00"
+            assert departures.structured_content["departures"][0]["transport_mode"] == "bus"
             with pytest.raises(
                 ToolError, match=r"Supported date ranges \(inclusive\): 2026-06-01 to 2026-06-30"
             ):

@@ -115,6 +115,7 @@ Each departure contains:
 | `departure_time` | string | GTFS `HH:MM:SS`; hours may exceed `23`. |
 | `departure_datetime` | string | ISO calendar datetime in Europe/Warsaw local time, without a UTC offset. |
 | `trip_id`, `route_id`, `route_short_name` | string | Trip ID, route ID, and displayed line. |
+| `transport_mode` | string | `tram` for GTFS `route_type` 0, `bus` for 3, or `unknown` otherwise. |
 | `trip_headsign` | string | Destination/headsign. |
 | `direction_id` | integer | Trip direction. |
 | `stop_sequence` | integer | Position in the trip. |
