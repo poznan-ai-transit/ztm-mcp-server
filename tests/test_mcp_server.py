@@ -18,6 +18,7 @@ from mcp_server.resources import list_routes_and_stops
 from mcp_server.tools import (
     get_departures,
     get_routes_for_stop,
+    search_connection,
     search_routes,
     search_stops,
 )
@@ -133,6 +134,28 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
 
     bus = get_departures(group_id, "R2", day, "05:00", ctx=ctx)
     assert [row["transport_mode"] for row in bus["departures"]] == ["bus"]
+
+
+def test_alighting_only_platform_is_a_destination_but_not_a_departure(sample_gtfs):
+    sample_gtfs["stops"][1]["stop_name"] = "Rynek"
+    for row in sample_gtfs["stop_times"]:
+        if row["stop_id"] == "S2":
+            row["pickup_type"] = "1"
+    schedule = ZTMStaticSchedule.load(sample_gtfs)
+    ctx = _ctx_for_schedule(schedule)
+    day = "2026-06-15"
+
+    result = get_departures(_group_id(schedule, "S1"), "R1", day, "05:00", limit=2, ctx=ctx)
+    assert [(d["trip_id"], d["stop_sequence"]) for d in result["departures"]] == [
+        ("T1", 0),
+        ("T2", 0),
+    ]
+
+    journeys = search_connection("S1", "S2", day, "05:00", max_transfers=0, ctx=ctx)
+    leg = journeys[0]["legs"][0]
+    assert leg["trip_id"] == "T1"
+    assert leg["to_stop_id"] == "S2"
+    assert leg["arrival_time"] == "2026-06-15T05:43:00"
 
 
 def test_departures_filter_line_before_limit(sample_gtfs):
