@@ -128,6 +128,13 @@ def test_build_snapshot_parses_translations_entities_and_enums(alerts_service):
     assert alert.to_dict()["route_ids"] == ["164", "179"]
 
 
+@pytest.mark.parametrize("route_type,mode", [(0, "tram"), (3, "bus")])
+def test_alert_selector_returns_transport_mode(alerts_service, route_type, mode):
+    feed = make_alerts_feed([{"selectors": [{"route_type": route_type}]}])
+    alert = alerts_service._build_snapshot(feed).alerts[0]
+    assert alert.to_dict()["informed_entities"] == [{"transport_mode": mode}]
+
+
 def test_build_snapshot_falls_back_to_first_non_empty_translation(alerts_service):
     feed = make_alerts_feed(
         [

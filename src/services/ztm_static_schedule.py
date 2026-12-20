@@ -51,10 +51,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from hashlib import sha256
+from typing import Literal
 
 from logging_config import logger
 
-_TRANSPORT_MODES = {0: "tram", 3: "bus"}
+TransportMode = Literal["tram", "bus"]
+TRANSPORT_MODES: dict[int, TransportMode] = {0: "tram", 3: "bus"}
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -153,7 +155,7 @@ class Route:
     agency_id: str
     route_short_name: str
     route_long_name: str
-    route_type: int
+    transport_mode: TransportMode
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,20 +363,29 @@ class ZTMStaticSchedule:
 
     def _load_routes(self, data: PrecomputedData, rows: list[dict[str, str]]) -> None:
         for row in rows:
+            route_id = row["route_id"].strip()
+            route_type = int(row["route_type"])
+            mode = TRANSPORT_MODES.get(route_type)
+            if mode is None:
+                logger.warning("Skipping route %s with unsupported type %s", route_id, route_type)
+                continue
             route = Route(
-                route_id=row["route_id"].strip(),
+                route_id=route_id,
                 agency_id=row["agency_id"].strip(),
                 route_short_name=row["route_short_name"].strip(),
                 route_long_name=row["route_long_name"].strip(),
-                route_type=int(row["route_type"]),
+                transport_mode=mode,
             )
             data.routes_by_id[route.route_id] = route
 
     def _load_trips(self, data: PrecomputedData, rows: list[dict[str, str]]) -> None:
         for row in rows:
+            route_id = row["route_id"].strip()
+            if route_id not in data.routes_by_id:
+                continue
             trip = Trip(
                 trip_id=row["trip_id"].strip(),
-                route_id=row["route_id"].strip(),
+                route_id=route_id,
                 service_id=row["service_id"].strip(),
                 trip_headsign=row["trip_headsign"].strip(),
                 direction_id=int(row["direction_id"]),
@@ -444,8 +455,11 @@ class ZTMStaticSchedule:
 
     def _load_stop_times(self, data: PrecomputedData, rows: list[dict[str, str]]) -> None:
         for row in rows:
+            trip_id = row["trip_id"].strip()
+            if trip_id not in data.trips_by_id:
+                continue
             st = StopTime(
-                trip_id=row["trip_id"].strip(),
+                trip_id=trip_id,
                 stop_id=row["stop_id"].strip(),
                 arrival_secs=hms_to_secs(row["arrival_time"]),
                 departure_secs=hms_to_secs(row["departure_time"]),
@@ -773,17 +787,15 @@ class ZTMStaticSchedule:
                 continue
             if direction_id is not None and trip.direction_id != direction_id:
                 continue
-            route = data.routes_by_id.get(trip.route_id)
+            route = data.routes_by_id[trip.route_id]
             results.append(
                 {
                     "departure_time": secs_to_hms(departure_secs),
                     "departure_datetime": secs_to_datetime(departure_secs, day).isoformat(),
                     "trip_id": trip_id,
                     "route_id": trip.route_id,
-                    "route_short_name": route.route_short_name if route else trip.route_id,
-                    "transport_mode": (
-                        _TRANSPORT_MODES.get(route.route_type, "unknown") if route else "unknown"
-                    ),
+                    "route_short_name": route.route_short_name,
+                    "transport_mode": route.transport_mode,
                     "trip_headsign": trip.trip_headsign,
                     "direction_id": trip.direction_id,
                     "stop_sequence": stop_sequence,
@@ -803,7 +815,7 @@ class ZTMStaticSchedule:
             "route_id": route.route_id,
             "route_short_name": route.route_short_name,
             "route_long_name": route.route_long_name,
-            "route_type": route.route_type,
+            "transport_mode": route.transport_mode,
             "directions": {
                 direction_id: [
                     s.stop_name for s in self.get_stop_sequence_for_route(route_id, direction_id)

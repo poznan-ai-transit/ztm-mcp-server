@@ -51,6 +51,12 @@ Returns an array of:
 | `zone_id` | string | Fare zone. |
 | `score` | number | Match score. |
 
+## Transport mode
+
+Routes, departures and journey legs use `transport_mode` (`tram` or `bus`).
+The server converts GTFS `route_type` when loading the timetable and skips
+unsupported modes. The numeric code is not part of the MCP response.
+
 ## `search_routes`
 
 Search by line number, route name, or route ID.
@@ -66,7 +72,7 @@ Returns an array of:
 |---|---|---|
 | `route_id` | string | GTFS ID for subsequent calls. |
 | `route_short_name`, `route_long_name` | string | Displayed line and full route name. |
-| `route_type` | integer | GTFS transport type, e.g. `3` for bus. |
+| `transport_mode` | string | `tram` or `bus`. |
 | `directions` | object | Direction keys (`"0"`, `"1"`) mapped to ordered stop-name arrays; representative patterns, not individual trip itineraries. |
 | `score` | number | Match score. |
 
@@ -80,8 +86,8 @@ is required.
 | `stop_id` | string | Required resolved stop ID. |
 
 Returns an array sorted lexicographically by `route_id`, with string fields
-`route_id`, `agency_id`, `route_short_name`, `route_long_name`, and integer
-`route_type`. It omits `directions` and `score`. A known stop with no routes
+`route_id`, `agency_id`, `route_short_name`, `route_long_name`, and
+`transport_mode`. It omits `directions` and `score`. A known stop with no routes
 returns `[]`; an unknown stop raises `ToolError`.
 
 ## `get_departures`
@@ -115,7 +121,7 @@ Each departure contains:
 | `departure_time` | string | GTFS `HH:MM:SS`; hours may exceed `23`. |
 | `departure_datetime` | string | ISO calendar datetime in Europe/Warsaw local time, without a UTC offset. |
 | `trip_id`, `route_id`, `route_short_name` | string | Trip ID, route ID, and displayed line. |
-| `transport_mode` | string | `tram` for GTFS `route_type` 0, `bus` for 3, or `unknown` otherwise. |
+| `transport_mode` | string | `tram` or `bus`. |
 | `trip_headsign` | string | Destination/headsign. |
 | `direction_id` | integer | Trip direction. |
 | `stop_sequence` | integer | Position in the trip. |
@@ -161,7 +167,7 @@ Search static journeys between resolved stop IDs. Resolve names with
 Returns an array with `from_stop_id`, `from_stop_name`, `to_stop_id`,
 `to_stop_name`, `departure_time`, `arrival_time`, `duration_seconds`,
 `transfers` and `legs`. Each leg contains `trip_id`, `route_id`,
-`route_short_name`, `trip_headsign`, `from_stop_id`, `from_stop_name`,
+`route_short_name`, `transport_mode`, `trip_headsign`, `from_stop_id`, `from_stop_name`,
 `to_stop_id`, `to_stop_name`, `departure_time` and `arrival_time`.
 Datetimes are ISO strings in feed-local time without a UTC offset.
 Each leg represents one continuous ride on a scheduled trip.

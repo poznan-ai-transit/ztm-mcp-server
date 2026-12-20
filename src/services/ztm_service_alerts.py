@@ -10,6 +10,7 @@ from google.transit import gtfs_realtime_pb2
 
 from ini import ini
 from logging_config import logger
+from services.ztm_static_schedule import TRANSPORT_MODES
 
 POZNAN_TZ = ZoneInfo("Europe/Warsaw")
 
@@ -89,8 +90,8 @@ class InformedEntitySelector:
             payload["agency_id"] = self.agency_id
         if self.route_id is not None:
             payload["route_id"] = self.route_id
-        if self.route_type is not None:
-            payload["route_type"] = self.route_type
+        if self.route_type is not None and self.route_type in TRANSPORT_MODES:
+            payload["transport_mode"] = TRANSPORT_MODES[self.route_type]
         if self.direction_id is not None:
             payload["direction_id"] = self.direction_id
         if self.stop_id is not None:

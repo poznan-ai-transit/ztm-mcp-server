@@ -224,7 +224,7 @@ def test_get_next_departures(sample_gtfs):
     assert departures[1]["departure_datetime"] == "2026-06-16T01:30:00"
 
 
-@pytest.mark.parametrize("route_type,mode", [("0", "tram"), ("3", "bus"), ("99", "unknown")])
+@pytest.mark.parametrize("route_type,mode", [("0", "tram"), ("3", "bus")])
 def test_departure_transport_mode_uses_route_type(sample_gtfs, route_type, mode):
     sample_gtfs["routes"][0]["route_type"] = route_type
     schedule = _loaded(sample_gtfs)
@@ -236,6 +236,16 @@ def test_departure_transport_mode_uses_route_type(sample_gtfs, route_type, mode)
         ("R2", "bus"),
         ("R1", mode),
     ]
+
+
+def test_unsupported_route_type_does_not_affect_other_lines(sample_gtfs):
+    sample_gtfs["routes"][0]["route_type"] = "99"
+    schedule = _loaded(sample_gtfs)
+
+    assert schedule.get_route("R1") is None
+    assert [route.route_id for route in schedule.get_routes_for_stop("S2")] == ["R2"]
+    departures = schedule.get_next_departures("S2", after_secs=0, day=date(2026, 6, 15))
+    assert [(d["route_id"], d["transport_mode"]) for d in departures] == [("R2", "bus")]
 
 
 def test_get_route_summary(sample_gtfs):

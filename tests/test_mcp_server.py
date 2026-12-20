@@ -295,6 +295,7 @@ def _resolve_schema(root: dict, node: dict) -> dict:
 
 
 def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
+    sample_gtfs["routes"][0]["route_type"] = "0"
     schedule = ZTMStaticSchedule.load(sample_gtfs)
 
     initialize = ZTMService.initialize
@@ -321,8 +322,8 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
                 assert "search_stops" in group_id_schema["description"]
             for name, fields in (
                 ("search_stops", {"group_id", "stop_name", "score"}),
-                ("search_routes", {"route_id", "directions", "score"}),
-                ("get_routes_for_stop", {"route_id", "agency_id", "route_type"}),
+                ("search_routes", {"route_id", "directions", "score", "transport_mode"}),
+                ("get_routes_for_stop", {"route_id", "agency_id", "transport_mode"}),
             ):
                 schema = by_name[name].outputSchema
                 assert schema is not None
@@ -336,6 +337,9 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
                 item = _resolve_schema(schema, result["items"])
                 assert fields <= item["properties"].keys()
                 assert fields <= set(item["required"])
+                if "transport_mode" in fields:
+                    assert "route_type" not in item["properties"]
+                    assert set(item["properties"]["transport_mode"]["enum"]) == {"tram", "bus"}
             schema = by_name["get_departures"].outputSchema
             assert schema is not None
             response = _resolve_schema(schema, schema)
@@ -343,6 +347,8 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             assert departures_schema["type"] == "array"
             departure = _resolve_schema(schema, departures_schema["items"])
             assert "transport_mode" in departure["required"]
+            assert "route_type" not in departure["properties"]
+            assert set(departure["properties"]["transport_mode"]["enum"]) == {"tram", "bus"}
             assert {"departure_time", "departure_datetime", "stop_sequence"} <= (
                 departure["properties"].keys()
             )
@@ -359,6 +365,7 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
                 "search_routes", {"query": "R1", "date": "2026-06-15"}
             )
             assert found_routes.structured_content["result"][0]["route_id"] == "R1"
+            assert found_routes.structured_content["result"][0]["transport_mode"] == "tram"
             assert {"get_departures", "get_routes_for_stop"} <= names
             departure_arguments = {
                 "group_id": group_id,
@@ -379,6 +386,17 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
                 "get_routes_for_stop", {"group_id": group_id, "date": "2026-06-15"}
             )
             assert [r["route_id"] for r in routes.structured_content["result"]] == ["R1", "R2"]
+            assert [r["transport_mode"] for r in routes.structured_content["result"]] == [
+                "tram",
+                "bus",
+            ]
+            journeys = await client.call_tool(
+                "search_connection",
+                {"from_stop_id": "S1", "to_stop_id": "S3", "date": "2026-06-15", "time": "05:30"},
+            )
+            legs = journeys.structured_content["result"][0]["legs"]
+            assert [leg["transport_mode"] for leg in legs] == ["tram", "bus"]
+            assert all("route_type" not in leg for leg in legs)
 
     asyncio.run(check())
 
@@ -411,9 +429,14 @@ def _ctx_for_schedule(schedule):
 
 
 def test_list_routes_and_stops_reflects_storage(sample_gtfs):
+    sample_gtfs["routes"][0]["route_type"] = "0"
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     out = list_routes_and_stops("2026-06-15", _ctx_for_schedule(schedule))
-    assert {r["route_id"] for r in out["routes"]} == {"R1", "R2"}
+    assert {r["route_id"]: r["transport_mode"] for r in out["routes"]} == {
+        "R1": "tram",
+        "R2": "bus",
+    }
+    assert all("route_type" not in r for r in out["routes"])
     assert {s["stop_id"] for s in out["stops"]} == {"S1", "S2", "S3"}
 
 
