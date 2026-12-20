@@ -475,6 +475,8 @@ class ZTMStaticSchedule:
     def _build_departure_index(self, data: PrecomputedData) -> None:
         for trip_id, stop_times in data.stop_times_by_trip.items():
             for st in stop_times:
+                if st.pickup_type == 1:
+                    continue
                 data.departures_by_stop.setdefault(st.stop_id, []).append(
                     (st.departure_secs, trip_id, st.stop_sequence)
                 )
