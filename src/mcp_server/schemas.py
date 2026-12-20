@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 from typing_extensions import TypedDict
 
+from services.ztm_static_schedule import TransportMode
+
 StopGroupId = Annotated[
     str,
     Field(description="Exact group_id returned by search_stops for the same service date."),
@@ -30,7 +32,7 @@ class Route(TypedDict):
     agency_id: str
     route_short_name: str
     route_long_name: str
-    route_type: int
+    transport_mode: TransportMode
 
 
 class RouteSearchResult(TypedDict):
@@ -42,7 +44,7 @@ class RouteSearchResult(TypedDict):
     route_id: str
     route_short_name: str
     route_long_name: str
-    route_type: int
+    transport_mode: TransportMode
     directions: dict[int, list[str]]
     score: float
 
@@ -65,6 +67,7 @@ class ScheduledDeparture(TypedDict):
     trip_id: str
     route_id: str
     route_short_name: str
+    transport_mode: TransportMode
     trip_headsign: str
     direction_id: int
     stop_sequence: int

@@ -8,6 +8,7 @@ from heapq import merge
 from services.ztm_static_schedule import (
     PrecomputedData,
     ServiceConnectionTemplate,
+    TransportMode,
     ZTMStaticSchedule,
 )
 
@@ -34,6 +35,7 @@ class ConnectionLeg:
     trip_id: str
     route_id: str
     route_short_name: str
+    transport_mode: TransportMode
     trip_headsign: str
     from_stop_id: str
     from_stop_name: str
@@ -377,7 +379,7 @@ class ZTMConnectionSearchService:
             first_day, first = group[0]
             last_day, last = group[-1]
             trip = data.trips_by_id.get(first.trip_id)
-            route = data.routes_by_id.get(first.route_id)
+            route = data.routes_by_id[first.route_id]
             from_stop = data.stops_by_id.get(first.departure_stop_id)
             to_stop = data.stops_by_id.get(last.arrival_stop_id)
 
@@ -391,7 +393,8 @@ class ZTMConnectionSearchService:
                 ConnectionLeg(
                     trip_id=first.trip_id,
                     route_id=first.route_id,
-                    route_short_name=(route.route_short_name if route else first.route_id),
+                    route_short_name=route.route_short_name,
+                    transport_mode=route.transport_mode,
                     trip_headsign=trip.trip_headsign,
                     from_stop_id=first.departure_stop_id,
                     from_stop_name=from_stop.stop_name,
