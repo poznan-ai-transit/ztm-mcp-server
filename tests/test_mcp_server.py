@@ -392,7 +392,12 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
             ]
             journeys = await client.call_tool(
                 "search_connection",
-                {"from_stop_id": "S1", "to_stop_id": "S3", "date": "2026-06-15", "time": "05:30"},
+                {
+                    "from_group_id": _group_id(schedule, "S1"),
+                    "to_group_id": _group_id(schedule, "S3"),
+                    "date": "2026-06-15",
+                    "time": "05:30",
+                },
             )
             legs = journeys.structured_content["result"][0]["legs"]
             assert [leg["transport_mode"] for leg in legs] == ["tram", "bus"]
