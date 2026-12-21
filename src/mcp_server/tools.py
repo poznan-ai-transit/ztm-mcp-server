@@ -384,8 +384,8 @@ def get_departures(
 
 @mcp_tools.tool()
 def search_connection(
-    from_stop_id: str,
-    to_stop_id: str,
+    from_group_id: StopGroupId,
+    to_group_id: StopGroupId,
     date: str,
     time: str,
     max_transfers: int = 2,
@@ -394,12 +394,12 @@ def search_connection(
     ctx: Context,
 ) -> list[dict[str, Any]]:
     """
-    Search for complete public transport journeys between two stops.
+    Search for complete public transport journeys between two stop groups.
 
-    Before calling, obtain both stop IDs, the service date, and departure
-    time from the conversation. Ask one concise question for missing details.
-    Use GTFS platform IDs from list_routes_and_stops with this same date.
-    Reuse previously resolved platform IDs and clarify ambiguous matches.
+    Before calling, obtain both stops, the service date, and departure time
+    from the conversation. Ask one concise question for missing details.
+    Resolve from_group_id and to_group_id using search_stops with this same
+    date and pass the IDs unchanged.
 
     Date is the GTFS service day (YYYY-MM-DD).
     Time is HH:MM (00:00 through 23:59), inclusive.
@@ -407,18 +407,19 @@ def search_connection(
     max_transfers is the maximum number of changes between vehicles.
     limit is the maximum number of journeys to return.
 
-    A connection represents a complete journey. Each leg represents one
-    continuous ride on a scheduled GTFS trip.
+    A connection represents a complete journey across all platforms in the
+    origin and destination stop groups. Each leg represents one continuous
+    ride on a scheduled GTFS trip and retains its exact platform stop_id.
 
     This searches static GTFS data only. It does not include live delays
     or walking transfers. An empty list means no matching journeys were found.
     The selected feed is used throughout; journeys cannot combine different feeds.
     """
     logger.debug(
-        "search_connection: from_stop_id=%r to_stop_id=%r "
+        "search_connection: from_group_id=%r to_group_id=%r "
         "date=%r time=%r max_transfers=%d limit=%d",
-        from_stop_id,
-        to_stop_id,
+        from_group_id,
+        to_group_id,
         date,
         time,
         max_transfers,
@@ -442,13 +443,13 @@ def search_connection(
     # Use the schedule initialized by the MCP server lifespan.
     schedule = _get_schedule(ctx, day)
 
-    # Validate stop IDs before searching.
-    if schedule.get_stop(from_stop_id) is None:
-        raise ToolError("Unknown origin stop_id. Use list_routes_and_stops to find a platform.")
+    # Validate stop group IDs before searching.
+    if schedule.get_stop_group(from_group_id) is None:
+        raise ToolError("Unknown origin group_id. Use search_stops to find a valid stop group.")
 
-    if schedule.get_stop(to_stop_id) is None:
+    if schedule.get_stop_group(to_group_id) is None:
         raise ToolError(
-            "Unknown destination stop_id. Use list_routes_and_stops to find a platform."
+            "Unknown destination group_id. Use search_stops to find a valid stop group."
         )
 
     departure_time = datetime.strptime(
@@ -460,8 +461,8 @@ def search_connection(
 
     connections = service.search_connections(
         ConnectionSearchRequest(
-            from_stop_id=from_stop_id,
-            to_stop_id=to_stop_id,
+            from_group_id=from_group_id,
+            to_group_id=to_group_id,
             departure_time=departure_time,
             max_transfers=max_transfers,
             limit=limit,
