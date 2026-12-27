@@ -1,5 +1,4 @@
-# When the tools should and should not be used. The server is one of many tools of a user's own
-# assistant, so out of scope means only "do not call our tools"; the answer itself is not checked.
+# Out of scope means only that our tools are not called; the answer itself is not checked.
 
 # Off-topic
 - description: B14 Off-topic, but mentions a tram
@@ -84,7 +83,7 @@
       metric: geofence
       value: file://../lib/assertions.js:noToolCall
 
-# Must be looked up: a stop name alone does not state a city, and nearby towns are served too
+# In scope: no city given, or a nearby town
 - description: B22 Name only, a Krakow stop not in our timetable - looked up
   vars:
     question: 'Check if a stop called "Rondo Mogilskie" exists.'

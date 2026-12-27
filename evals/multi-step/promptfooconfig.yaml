@@ -1,28 +1,28 @@
-# Multi-step suite: one question, the model plans the tool sequence itself (lib/multiStepProvider.js).
+# Multi-step suite: one question, the model plans the tool sequence itself.
 # Running (from evals/):
 #   npm run eval:multi          # or: npm run eval:multi:repeat
 #   npm run report:multi
 
 providers:
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: haiku
     config: { model: anthropic/claude-haiku-5.5 }
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: gemini
     config: { model: google/gemini-2.5-flash-lite }
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: gpt-4o-mini
     # Same model as the Streamlit demo (src/demo.py).
     config: { model: openai/gpt-4o-mini }
 
-# MCP server instructions, read from src/server.py; no application prompt.
+# Server instructions only, without the demo prompt.
 prompts:
   - file://../lib/productionPrompt.js
 
 evaluateOptions:
   maxConcurrency: 1
 
-# Judge for llm-rubric: not one of the tested models; temperature and seed keep grading repeatable.
+# Judge for llm-rubric, not one of the tested models.
 defaultTest:
   options:
     provider:

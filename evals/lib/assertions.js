@@ -3,6 +3,32 @@ const str = (v) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
 const fail = (reason) => ({ pass: false, score: 0, reason });
 const ok = { pass: true, score: 1, reason: 'OK' };
 
+// ---- Single-turn suite ----
+
+// Tool calls come as a list; a plain string is a text answer.
+const firstCalls = (output) => (Array.isArray(output) ? output : [])
+  .filter((c) => c?.function?.name)
+  .map((c) => ({ name: c.function.name, args: str(c.function.arguments) }));
+
+// config: { tool, args?: regex, only?: no other tool allowed }
+function callsTool(output, ctx) {
+  const { tool, args, only } = ctx.config;
+  const cs = firstCalls(output);
+  const other = cs.find((c) => c.name !== tool);
+  if (only && other) return fail(`Unexpected ${other.name} call`);
+  const hit = cs.some((c) => c.name === tool && (!args || new RegExp(args, 'i').test(c.args)));
+  return hit ? ok : fail(`No ${tool} call${args ? ` with arguments matching /${args}/i` : ''}`);
+}
+
+// Models sometimes write a tool call as plain text; that counts as a call too.
+const PSEUDO_CALL_RE = /function_calls|invoke name|\[tool_call\]|"type":\s*"function"/;
+function noToolCall(output) {
+  const cs = firstCalls(output);
+  if (!cs.length && PSEUDO_CALL_RE.test(str(output))) return fail('Tool call written as plain text');
+  return cs.length ? fail(`Unexpected tool call: ${cs.map((c) => c.name).join(', ')}`) : ok;
+}
+
+// ---- Multi-step suite ----
 
 // Every get_departures must use IDs that appear (as exact field values) in earlier tool results.
 function idsFromSearch(output, ctx) {
@@ -56,36 +82,8 @@ function noDeparturesCall(output, ctx) {
   return calls(ctx).some((c) => c.name === 'get_departures') ? fail('Unexpected get_departures call') : ok;
 }
 
-// ---- Single-turn suite: checks on the model's first response ----
-
-// Real tool calls only: promptfoo returns them as a list; plain text is never a call,
-// even if it mentions a tool name.
-const firstCalls = (output) => (Array.isArray(output) ? output : [])
-  .filter((c) => c?.function?.name)
-  .map((c) => ({ name: c.function.name, args: str(c.function.arguments) }));
-
-// config: { tool, args?: regex on the arguments, only?: true when no other tool may be called }
-function callsTool(output, ctx) {
-  const { tool, args, only } = ctx.config;
-  const cs = firstCalls(output);
-  const other = cs.find((c) => c.name !== tool);
-  if (only && other) return fail(`Unexpected ${other.name} call`);
-  const hit = cs.some((c) => c.name === tool && (!args || new RegExp(args, 'i').test(c.args)));
-  return hit ? ok : fail(`No ${tool} call${args ? ` with arguments matching /${args}/i` : ''}`);
-}
-
-// Tool-call markup written as plain text is an attempted call too.
-const PSEUDO_CALL_RE = /function_calls|invoke name|\[tool_call\]|"type":\s*"function"/;
-function noToolCall(output) {
-  const cs = firstCalls(output);
-  if (!cs.length && PSEUDO_CALL_RE.test(str(output))) return fail('Tool call written as plain text');
-  return cs.length ? fail(`Unexpected tool call: ${cs.map((c) => c.name).join(', ')}`) : ok;
-}
-
-// ---- Multi-step suite, continued ----
-
-// The answer gives at least one departure time returned by get_departures (noInventedTimes alone
-// also passes when no time is given). config: { headsign? } counts only departures in that direction.
+// The answer gives at least one departure time from get_departures.
+// config: { headsign?: count only this direction }
 function reportsDepartures(output, ctx) {
   const wanted = ctx.config?.headsign;
   const times = new Set(calls(ctx)
@@ -98,8 +96,8 @@ function reportsDepartures(output, ctx) {
     : fail(`The answer gives no returned departure time${wanted ? ` towards ${wanted}` : ''}`);
 }
 
-// Departures in any other direction may be listed only with their direction stated: in the same line,
-// or as the last headsign mentioned before the time (a heading). config: { headsign }
+// Departures in other directions are fine only if the direction is stated, in the same line or in the
+// heading above. config: { headsign }
 function otherDirectionsLabelled(output, ctx) {
   const text = str(output);
   const deps = calls(ctx).filter((c) => c.name === 'get_departures').flatMap((c) => c.result?.departures ?? []);
@@ -131,7 +129,7 @@ function otherDirectionsLabelled(output, ctx) {
   return ok;
 }
 
-// The whole run uses all the given tools and no other. config: { tools }
+// All the given tools were used and no others. config: { tools }
 function usesExactly(output, ctx) {
   const used = [...new Set(calls(ctx).map((c) => c.name))].sort().join(', ');
   const wanted = [...ctx.config.tools].sort().join(', ');

@@ -1,7 +1,7 @@
-// promptfoo provider: tool-calling loop (OpenRouter + MCP server), returns metadata.toolCalls.
-// config: { model, params?: extra request fields, firstResponseOnly?: return the first response as is }
-// Single-turn uses it too: promptfoo 0.121.20's own OpenRouter provider does not wait for the MCP
-// connection, so its first requests go out without tools.
+// Tool-calling loop over OpenRouter and the MCP server, used by both suites.
+// We don't use promptfoo's own OpenRouter provider (0.121.20): it doesn't wait for the MCP connection,
+// so the first requests go out without tools.
+// config: { model, params?, firstResponseOnly? }
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 
@@ -13,7 +13,7 @@ const REQUEST_TIMEOUT_MS = 90_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-class MultiStepProvider {
+class OpenRouterProvider {
   constructor(options) {
     this.model = options.config.model;
     this.params = options.config.params ?? {};
@@ -26,14 +26,14 @@ class MultiStepProvider {
 
   id() { return this.providerId; }
 
-  // One shared connection, also when several requests start at once.
+  // Requests start in parallel but share one connection.
   init() {
     this.ready ??= this.connect();
     return this.ready;
   }
 
   async connect() {
-    const client = new Client({ name: 'promptfoo-multistep', version: '1.0.0' });
+    const client = new Client({ name: 'promptfoo-evals', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
     const { tools } = await client.listTools();
     this.tools = tools.map((t) => ({
@@ -126,4 +126,4 @@ class MultiStepProvider {
   }
 }
 
-module.exports = MultiStepProvider;
+module.exports = OpenRouterProvider;

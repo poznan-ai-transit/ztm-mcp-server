@@ -1,5 +1,4 @@
-// What a user's own assistant gets from this server: the MCP server instructions, then the question
-// (tools are added by the provider). Read from the source, so the evals always test the current text.
+// Server instructions (read from src/server.py) + the user's question.
 const fs = require('fs');
 const path = require('path');
 

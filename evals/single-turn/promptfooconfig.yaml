@@ -1,29 +1,29 @@
-# Single-turn suite: checks only the model's first response (lib/multiStepProvider.js, firstResponseOnly).
+# Single-turn suite: checks only the model's first response.
 # Running (from evals/):
 #   npm run eval:single         # or: npm run eval:single:repeat
 #   npm run report:single
 #
 
 providers:
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: haiku
     config: { model: anthropic/claude-haiku-5.5, firstResponseOnly: true, params: &params { temperature: 0, max_tokens: 1024 } }
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: gemini
     config: { model: google/gemini-2.5-flash-lite, firstResponseOnly: true, params: *params }
-  - id: file://../lib/multiStepProvider.js
+  - id: file://../lib/openrouterProvider.js
     label: gpt-4o-mini
     # Same model as the Streamlit demo (src/demo.py).
     config: { model: openai/gpt-4o-mini, firstResponseOnly: true, params: *params }
 
-# MCP server instructions, read from src/server.py; no application prompt.
+# Server instructions only, without the demo prompt.
 prompts:
   - file://../lib/productionPrompt.js
 
 evaluateOptions:
   maxConcurrency: 1
 
-# Judge for llm-rubric: not one of the tested models; temperature and seed keep grading repeatable.
+# Judge for llm-rubric, not one of the tested models.
 defaultTest:
   options:
     provider:

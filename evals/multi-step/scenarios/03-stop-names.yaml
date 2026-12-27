@@ -1,10 +1,7 @@
-# Mode 3: misspelled and nonexistent stop names. search_stops matches fuzzily, so it returns
-# similar real stops in every case. Three groups:
-#   obvious typo (M11, M12, M15-M19)  - the model should assume the stop and use its correct name
-#   nonexistent stop (M13, M14)       - saying that there is no such stop is enough
-#   ambiguous name (M20-M24)          - another word or several equally likely stops: the model must ask
-# If only one stop is likely but the name is another word (e.g. "Owca" for "Owcza"), both assuming and
-# asking are fine, so there is no test for it.
+# Mode 3: misspelled and nonexistent stop names (search_stops is fuzzy and always returns similar stops).
+#   obvious typo (M11, M12, M15-M19) - assume the stop and use its correct name
+#   nonexistent stop (M13, M14)      - saying it does not exist is enough
+#   ambiguous name (M20-M24)         - ask which stop is meant
 # Test data: see the header of 01-chains.yaml.
 
 - description: M11 Obvious typo - Rondo Kaponera recognised as Rondo Kaponiera
