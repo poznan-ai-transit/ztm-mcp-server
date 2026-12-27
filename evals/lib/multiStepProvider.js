@@ -1,4 +1,7 @@
 // promptfoo provider: tool-calling loop (OpenRouter + MCP server), returns metadata.toolCalls.
+// config: { model, params?: extra request fields, firstResponseOnly?: return the first response as is }
+// Single-turn uses it too: promptfoo 0.121.20's own OpenRouter provider does not wait for the MCP
+// connection, so its first requests go out without tools.
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 
@@ -13,15 +16,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 class MultiStepProvider {
   constructor(options) {
     this.model = options.config.model;
+    this.params = options.config.params ?? {};
+    this.firstResponseOnly = options.config.firstResponseOnly ?? false;
     this.providerId = options.label || options.id;
     this.client = null;
     this.tools = null;
+    this.ready = null;
   }
 
   id() { return this.providerId; }
 
-  async init() {
-    if (this.client) return;
+  // One shared connection, also when several requests start at once.
+  init() {
+    this.ready ??= this.connect();
+    return this.ready;
+  }
+
+  async connect() {
     const client = new Client({ name: 'promptfoo-multistep', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
     const { tools } = await client.listTools();
@@ -43,7 +54,7 @@ class MultiStepProvider {
             Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ model: this.model, messages, tools: this.tools }),
+          body: JSON.stringify({ ...this.params, model: this.model, messages, tools: this.tools }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (e) {
@@ -82,6 +93,7 @@ class MultiStepProvider {
       const data = await this.complete(messages);
       const msg = data?.choices?.[0]?.message;
       if (!msg) return { error: `OpenRouter: ${JSON.stringify(data?.error || data)}`, metadata: { toolCalls: calls } };
+      if (this.firstResponseOnly) return { output: msg.tool_calls?.length ? msg.tool_calls : msg.content || '' };
       if (!msg.tool_calls?.length) return { output: msg.content || '', metadata: { toolCalls: calls } };
 
       const toolMessages = [];

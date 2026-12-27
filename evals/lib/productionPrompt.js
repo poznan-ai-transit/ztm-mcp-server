@@ -1,5 +1,5 @@
-// Builds the same messages as src/demo.py: demo system prompt, MCP server instructions, question.
-// Both texts are read from the production source, so the evals always test what users get.
+// What a user's own assistant gets from this server: the MCP server instructions, then the question
+// (tools are added by the provider). Read from the source, so the evals always test the current text.
 const fs = require('fs');
 const path = require('path');
 
@@ -13,7 +13,6 @@ function readConstant(file, name) {
 }
 
 module.exports = ({ vars }) => [
-  { role: 'system', content: readConstant('demo.py', 'SYSTEM_PROMPT') },
   { role: 'system', content: readConstant('server.py', 'SERVER_INSTRUCTIONS') },
   { role: 'user', content: vars.question },
 ];

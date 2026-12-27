@@ -15,7 +15,7 @@ providers:
     # Same model as the Streamlit demo (src/demo.py).
     config: { model: openai/gpt-4o-mini }
 
-# Demo system prompt + MCP server instructions, read from src/.
+# MCP server instructions, read from src/server.py; no application prompt.
 prompts:
   - file://../lib/productionPrompt.js
 

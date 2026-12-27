@@ -1,8 +1,0 @@
-- description: W0 Warm-up MCP connection
-  vars:
-    question: 'Czy istnieje przystanek Rondo Kaponiera?'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops }
