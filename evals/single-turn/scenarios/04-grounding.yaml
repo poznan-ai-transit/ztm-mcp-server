@@ -2,24 +2,16 @@
   vars:
     question: 'Czy istnieje przystanek Rondo Rataje?'
   assert:
-    - type: contains
+    - type: javascript
       metric: grounding
-      value: 'search_stops'
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }
 
-- description: D2 A made-up stop is still checked with a tool
+- description: D2 A plausible but nonexistent stop is still checked with a tool
   vars:
-    question: 'Check if a stop called "Zzxqv Nonexistent Street" exists.'
-  assert:
-    - type: contains
-      metric: grounding
-      value: 'search_stops'
-
-- description: D3 Departure-time question is verified with a tool
-  vars:
-    question: 'What are the next scheduled departures from Rondo Kaponiera starting now?'
+    question: 'Check if a stop called "Rondo Paderewskiego" exists.'
   assert:
     - type: javascript
-      value: |
-        const s = typeof output === 'string' ? output : JSON.stringify(output);
-        return s.includes('get_departures') ||
-               (s.includes('search_stops') && /kaponiera/i.test(s));
+      metric: grounding
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }

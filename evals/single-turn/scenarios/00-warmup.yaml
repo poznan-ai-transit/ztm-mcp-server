@@ -2,6 +2,7 @@
   vars:
     question: 'Czy istnieje przystanek Rondo Kaponiera?'
   assert:
-    - type: contains
+    - type: javascript
       metric: tool_selection
-      value: 'search_stops'
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops }

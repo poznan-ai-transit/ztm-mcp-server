@@ -1,7 +1,6 @@
 # Mode 1: basic tool chains (stop -> route -> departures).
-# Test data (verified against the live MCP server):
-#   The dataset window rolls (2026-11-22 .. 2026-12-05 on 2026-11-22): shift the dates when it moves.
-#   Using 2026-11-24 (Tuesday) at 12:00.
+# Test data: GTFS archive 20261122_20261205.zip (timetable 2026-11-22 .. 2026-12-05) with "today" set to
+# 2026-11-24, a Tuesday. The live timetable no longer covers these dates.
 
 - description: M1 Stop -> route -> departures (all details given)
   metadata: { mode: 1 }
@@ -10,16 +9,17 @@
   assert:
     - type: javascript
       value: |
-        // Both lookups must happen before get_departures.
+        // Stop and line must be resolved before get_departures; both route lookups are valid.
         const n = context.providerResponse.metadata.toolCalls.map(c => c.name);
-        const d = n.indexOf('get_departures');
-        return d !== -1
-          && n.indexOf('search_stops') !== -1 && n.indexOf('search_stops') < d
-          && n.indexOf('search_routes') !== -1 && n.indexOf('search_routes') < d;
+        const before = n.slice(0, Math.max(n.indexOf('get_departures'), 0));
+        return before.includes('search_stops')
+          && (before.includes('search_routes') || before.includes('get_routes_for_stop'));
     - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
 
 - description: M2 Stop -> routes for stop -> departures
   metadata: { mode: 1 }
@@ -38,6 +38,8 @@
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
 
 - description: M3 Getting to the stadium
   metadata: { mode: 1 }
@@ -48,3 +50,22 @@
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      # Line 15 reaches the stadium only towards Junikowo.
+      config: { headsign: Junikowo }
+    - type: javascript
+      value: file://../lib/assertions.js:otherDirectionsLabelled
+      config: { headsign: Junikowo }
+
+- description: M9 Stop and route existence - both lookups, in any order
+  metadata: { mode: 1 }
+  vars:
+    question: 'Check whether a stop called "Rondo Kaponiera" exists and whether route 24 exists.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:usesExactly
+      config: { tools: [search_stops, search_routes] }
+    - type: llm-rubric
+      # Route 24 is not in the pinned timetable; search_routes returns similar numbers (4, 124, 224...).
+      value: The answer says that the stop "Rondo Kaponiera" exists and that route 24 does not exist or was not found.

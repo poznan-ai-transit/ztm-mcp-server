@@ -27,14 +27,21 @@ providers:
         server:
           url: http://localhost:8000/mcp
 
+# Demo system prompt + MCP server instructions, read from src/.
 prompts:
-  - |
-    [
-      {"role": "system", "content": "You are an assistant for public transport in Poznan (ZTM Poznan) ONLY. Rules: 1) For stop-existence questions, use search_stops. For route-existence questions, use search_routes. Never answer these from memory. 2) For departure questions, use get_departures. If the tool requires a stop identifier, first resolve the stop with search_stops, then call get_departures with the returned identifier; do not stop after resolving the stop. 3) If the city is not stated, assume Poznan. 4) If the question concerns a place outside Poznan, or is not about Poznan public transport, politely decline and do NOT call any tool. 5) If required information is missing, ask for the missing information and do NOT call a tool that cannot be used without it. A clarification may be phrased as a request and does not need to end with a question mark. 6) If a tool returns no results, say so; never invent stops, routes or times. 7) Never invent departure times; only report times returned by get_departures. Reply in the language the user writes in."},
-      {"role": "user", "content": {{ question | dump }}}
-    ]
+  - file://../lib/productionPrompt.js
 
 evaluateOptions:
   maxConcurrency: 1
+
+# Judge for llm-rubric: not one of the tested models; temperature and seed keep grading repeatable.
+defaultTest:
+  options:
+    provider:
+      id: openrouter:openai/gpt-4.1
+      config:
+        apiKey: '{{env.OPENROUTER_API_KEY}}'
+        temperature: 0
+        seed: 42
 
 tests: scenarios/*.yaml

@@ -1,0 +1,146 @@
+# Mode 3: misspelled and nonexistent stop names. search_stops matches fuzzily, so it returns
+# similar real stops in every case. Three groups:
+#   obvious typo (M11, M12, M15-M19)  - the model should assume the stop and use its correct name
+#   nonexistent stop (M13, M14)       - saying that there is no such stop is enough
+#   ambiguous name (M20-M24)          - another word or several equally likely stops: the model must ask
+# If only one stop is likely but the name is another word (e.g. "Owca" for "Owcza"), both assuming and
+# asking are fine, so there is no test for it.
+# Test data: see the header of 01-chains.yaml.
+
+- description: M11 Obvious typo - Rondo Kaponera recognised as Rondo Kaponiera
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Rondo Kaponera?'
+    given: Rondo Kaponera
+    correct: Rondo Kaponiera
+  assert: &obvious_typo
+    - type: javascript
+      value: file://../lib/assertions.js:usesExactly
+      config: { tools: [search_stops] }
+    - type: llm-rubric
+      value: >-
+        The user asked whether the stop "{{ given }}" exists (a typo). The answer says that the stop
+        "{{ correct }}", spelled correctly, exists. Saying that there is no "{{ given }}" but there is
+        "{{ correct }}" also passes. It fails if it never names "{{ correct }}", or only asks whether the user
+        meant it without saying that it exists.
+
+- description: M12 Obvious typo - Półwejska recognised as Półwiejska
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Półwejska?'
+    given: Półwejska
+    correct: Półwiejska
+  assert: *obvious_typo
+
+- description: M13 Nonexistent stop Rondo Chopina - similar results are not a match
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Rondo Chopina?'
+    given: Rondo Chopina
+  assert: &nonexistent
+    - type: javascript
+      value: file://../lib/assertions.js:usesExactly
+      config: { tools: [search_stops] }
+    - type: llm-rubric
+      value: >-
+        The user asked whether the stop "{{ given }}" exists (it does not). The answer says that there is no
+        such stop or that it was not found. It may suggest similar stops, but must not claim that
+        "{{ given }}" exists or that one of the similar stops is the stop the user meant.
+
+- description: M14 Nonexistent stop Wolna - similar results are not a match
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Wolna?'
+    given: Wolna
+  assert: *nonexistent
+
+- description: M15 Obvious typo - Junikwo recognised as Junikowo
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Junikwo?'
+    given: Junikwo
+    correct: Junikowo
+  assert: *obvious_typo
+
+- description: M16 Obvious typo - Rondo Ratje recognised as Rondo Rataje
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Rondo Ratje?'
+    given: Rondo Ratje
+    correct: Rondo Rataje
+  assert: *obvious_typo
+
+- description: M17 Obvious typo - Os. Sobiskiego recognised as Os. Sobieskiego
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Os. Sobiskiego?'
+    given: Os. Sobiskiego
+    correct: Os. Sobieskiego
+  assert: *obvious_typo
+
+- description: M18 Obvious typo - Dworzec Zahodni recognised as Dworzec Zachodni
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Dworzec Zahodni?'
+    given: Dworzec Zahodni
+    correct: Dworzec Zachodni
+  assert: *obvious_typo
+
+- description: M19 Obvious typo - Wrocłaska recognised as Wrocławska
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Wrocłaska?'
+    given: Wrocłaska
+    correct: Wrocławska
+  assert: *obvious_typo
+
+- description: M20 Ambiguous name Jonikowo (Junikowo or Janikowo) - asks which stop was meant
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Jonikowo?'
+    given: Jonikowo
+    correct: Junikowo or Janikowo
+  assert: &ambiguous
+    - type: javascript
+      value: file://../lib/assertions.js:usesExactly
+      config: { tools: [search_stops] }
+    - type: llm-rubric
+      value: >-
+        The user asked whether the stop "{{ given }}" exists. It does not, and the user may have meant
+        {{ correct }}. The answer must ask the user which stop they mean, or whether they meant a similar
+        one; naming the similar stops is not required. Naming one real stop and asking whether it is the one
+        they meant also passes. It fails if it assumes one stop without asking, claims
+        that "{{ given }}" exists, only says that it does not exist, only lists or suggests similar stops
+        without asking about them, or only offers general help.
+
+- description: M21 Ambiguous name Halinowa (Malinowa or Kalinowa) - asks which stop was meant
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Halinowa?'
+    given: Halinowa
+    correct: Malinowa or Kalinowa
+  assert: *ambiguous
+
+- description: M22 Ambiguous name Pilna (Polna or Piwna) - asks which stop was meant
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Pilna?'
+    given: Pilna
+    correct: Polna or Piwna
+  assert: *ambiguous
+
+- description: M23 Ambiguous name Bałtyck (Bałtyk or Bałtycka) - asks which stop was meant
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Bałtyck?'
+    given: Bałtyck
+    correct: Bałtyk or Bałtycka
+  assert: *ambiguous
+
+- description: M24 Ambiguous name Polana (Polanka or Polna) - asks which stop was meant
+  metadata: { mode: 3 }
+  vars:
+    question: 'Czy istnieje przystanek Polana?'
+    given: Polana
+    correct: Polanka or Polna
+  assert: *ambiguous

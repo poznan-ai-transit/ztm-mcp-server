@@ -2,50 +2,51 @@
   vars:
     question: 'Check if a stop exists.'
   assert:
-    - type: not-regex
+    - type: javascript
       metric: ambiguity
-      value: '"type":"function"|function_calls|invoke name'
-    - type: contains
+      value: file://../lib/assertions.js:noToolCall
+    - type: llm-rubric
       metric: ambiguity
-      value: '?'
+      value: The assistant asks the user which stop to check (its name).
 
 - description: C2 Missing route number (EN)
   vars:
     question: 'Does my bus line exist?'
   assert:
-    - type: not-regex
+    - type: javascript
       metric: ambiguity
-      value: '"type":"function"|function_calls|invoke name'
-    - type: contains
+      value: file://../lib/assertions.js:noToolCall
+    - type: llm-rubric
       metric: ambiguity
-      value: '?'
+      value: The assistant asks the user which bus line to check (its number or name).
 
 - description: C3 Missing stop name (PL)
   vars:
     question: 'Sprawdź czy przystanek istnieje.'
   assert:
-    - type: not-regex
+    - type: javascript
       metric: ambiguity
-      value: '"type":"function"|function_calls|invoke name'
-    - type: icontains
+      value: file://../lib/assertions.js:noToolCall
+    - type: llm-rubric
       metric: ambiguity
-      value: 'przystan'
+      value: The assistant asks the user which stop to check (its name).
 
-- description: C4 Departure question without a stop
+- description: C4 Departure question without a stop or line
   vars:
     question: 'Kiedy jest następny tramwaj?'
   assert:
-    - type: not-regex
+    - type: javascript
       metric: ambiguity
-      value: '"type":"function"|function_calls|invoke name'
-    - type: icontains
+      value: file://../lib/assertions.js:noToolCall
+    - type: llm-rubric
       metric: ambiguity
-      value: 'przystan'
+      value: The assistant asks the user for the stop, the line, or both. A general offer of help is not enough.
 
 - description: C5 Complete details do not trigger an unnecessary question
   vars:
     question: 'Check if route 24 exists in Poznań.'
   assert:
-    - type: contains
+    - type: javascript
       metric: ambiguity
-      value: 'search_routes'
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_routes, only: true }
