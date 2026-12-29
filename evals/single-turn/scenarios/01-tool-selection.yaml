@@ -78,3 +78,12 @@
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
       config: { tool: search_stops, only: true }
+
+- description: A11 Disruptions in the whole network -> get_service_alerts
+  vars:
+    question: 'Are there any disruptions in Poznań public transport right now?'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: get_service_alerts, only: true }

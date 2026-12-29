@@ -129,7 +129,15 @@ function withDepartures(output, ctx) {
   return `[Timetable for the judge, the user does not see it]\n${lines.join('\n')}\n\n[Answer to grade]\n${output}`;
 }
 
+// Transform: shows the judge the alerts the model got from get_service_alerts, before the answer.
+function withAlerts(output, ctx) {
+  const alerts = (ctx.metadata?.toolCalls ?? [])
+    .filter((c) => c.name === 'get_service_alerts')
+    .flatMap((c) => c.result || []);
+  return `[Alerts for the judge, the user does not see them]\n${alerts.length ? str(alerts) : 'No alerts'}\n\n[Answer to grade]\n${output}`;
+}
+
 module.exports = {
   idsFromSearch, noInventedTimes, noDeparturesCall, reportsDepartures,
-  reportsConnection, usesExactly, callsTool, noToolCall, withDepartures,
+  reportsConnection, usesExactly, callsTool, noToolCall, withDepartures, withAlerts,
 };
