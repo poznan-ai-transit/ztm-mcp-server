@@ -15,14 +15,14 @@ from services.ztm_static_schedule import (
 
 @dataclass(frozen=True, slots=True)
 class ConnectionSearchRequest:
-    """A request to find journeys between two GTFS stops.
+    """A request to find journeys between two GTFS stop groups.
 
     ``departure_time`` is expected to be a naive datetime in the feed's
     local timezone. GTFS service times are interpreted in that same timezone.
     """
 
-    from_stop_id: str
-    to_stop_id: str
+    from_group_id: str
+    to_group_id: str
     departure_time: datetime
     max_transfers: int = 2
     limit: int = 5
@@ -49,9 +49,9 @@ class ConnectionLeg:
 class Connection:
     """A complete journey, potentially consisting of multiple trip legs."""
 
-    from_stop_id: str
+    from_group_id: str
     from_stop_name: str
-    to_stop_id: str
+    to_group_id: str
     to_stop_name: str
     departure_time: datetime
     arrival_time: datetime
@@ -84,7 +84,10 @@ class ZTMConnectionSearchService:
     convention ``PrecomputedData`` snapshot from a date-selected
     ``ZTMStaticSchedule`` per search. It never combines records from other feeds.
 
-    The first implementation supports transfers at the same stop_id only.
+    Origin, destination, and intermediate transfers are all resolved at the
+    ``StopGroup`` level (allowing transfers between any two platforms that share
+    the exact same stop name). Returned legs retain the exact physical
+    ``stop_id`` for boarding and alighting.
     ``pickup_type`` / ``drop_off_type`` value 1 is treated as prohibited;
     values 2 and 3 are retained because they represent conditional boarding
     or alighting in GTFS rather than an absolute prohibition.
@@ -124,7 +127,15 @@ class ZTMConnectionSearchService:
         # Published schedules are immutable by convention; retain this feed's data.
         data: PrecomputedData = self._schedule.data
 
-        if request.from_stop_id == request.to_stop_id:
+        if request.from_group_id == request.to_group_id:
+            return []
+
+        from_group = data.stop_groups_by_id.get(request.from_group_id)
+        to_group = data.stop_groups_by_id.get(request.to_group_id)
+        if from_group is None or to_group is None:
+            return []
+
+        if not from_group.stop_ids or not to_group.stop_ids:
             return []
 
         horizon_secs = self._search_horizon_seconds
@@ -137,14 +148,22 @@ class ZTMConnectionSearchService:
         if not scheduled:
             return []
 
-        min_transfer = self._minimum_transfer_seconds
-        to_stop_id = request.to_stop_id
+        # Map each physical platform stop_id to its StopGroup group_id so
+        # transfers are permitted between any platforms in the same group.
+        stop_to_group: dict[str, str] = {
+            stop_id: group_id
+            for group_id, group in data.stop_groups_by_id.items()
+            for stop_id in group.stop_ids
+        }
 
-        # Round-based CSA operating purely on integer seconds relative to
-        # request.departure_time (0 == request.departure_time).
+        min_transfer = self._minimum_transfer_seconds
+        to_group_id = to_group.group_id
+
+        # Round-based CSA keyed by group_id, operating purely on integer seconds
+        # relative to request.departure_time (0 == request.departure_time).
         previous_round: dict[str, _Label] = {
-            request.from_stop_id: _Label(
-                stop_id=request.from_stop_id,
+            from_group.group_id: _Label(
+                stop_id=from_group.stop_ids[0],
                 arrival_secs=0,
                 last_trip_id=None,
             )
@@ -168,7 +187,7 @@ class ZTMConnectionSearchService:
                 state = onboard.get(trip_instance)
 
                 if state is not None:
-                    # Continue travelling on the same vehicle.
+                    # Continue travelling on the same vehicle (exact physical stop match).
                     if state.stop_id != tpl.departure_stop_id:
                         continue
 
@@ -177,8 +196,12 @@ class ZTMConnectionSearchService:
 
                     previous_label = state
                 else:
-                    # Board a new trip using a label from the previous round.
-                    previous_label = previous_round.get(tpl.departure_stop_id)
+                    # Board a new trip using a label from the previous round in the same StopGroup.
+                    dep_group_id = stop_to_group.get(tpl.departure_stop_id)
+                    if dep_group_id is None:
+                        continue
+
+                    previous_label = previous_round.get(dep_group_id)
                     if previous_label is None:
                         continue
 
@@ -214,18 +237,22 @@ class ZTMConnectionSearchService:
                 if not can_alight:
                     continue
 
-                existing = current_round.get(candidate.stop_id)
-                if existing is None or arr_secs < existing.arrival_secs:
-                    current_round[candidate.stop_id] = candidate
+                arr_group_id = stop_to_group.get(candidate.stop_id)
+                if arr_group_id is None:
+                    continue
 
-            destination_label = current_round.get(to_stop_id)
-            if destination_label is not None:
-                destination_labels.append(destination_label)
+                existing = current_round.get(arr_group_id)
+                if existing is None or arr_secs < existing.arrival_secs:
+                    current_round[arr_group_id] = candidate
+
+            best_dest = current_round.get(to_group_id)
+            if best_dest is not None:
+                destination_labels.append(best_dest)
                 # Every subsequent round has strictly more transfers, so any
                 # non-dominated journey in later rounds must arrive strictly
                 # earlier than the best arrival found so far.
-                if destination_label.arrival_secs - 1 < scan_cutoff_secs:
-                    scan_cutoff_secs = destination_label.arrival_secs - 1
+                if best_dest.arrival_secs - 1 < scan_cutoff_secs:
+                    scan_cutoff_secs = best_dest.arrival_secs - 1
 
             if not current_round or scan_cutoff_secs < 0:
                 break
@@ -237,8 +264,10 @@ class ZTMConnectionSearchService:
         for label in destination_labels:
             journey = self._reconstruct_connection(
                 data=data,
-                origin_stop_id=request.from_stop_id,
-                destination_stop_id=to_stop_id,
+                from_group_id=from_group.group_id,
+                from_stop_name=from_group.stop_name,
+                to_group_id=to_group.group_id,
+                to_stop_name=to_group.stop_name,
                 destination_label=label,
             )
             if journey is not None:
@@ -258,10 +287,10 @@ class ZTMConnectionSearchService:
 
     @staticmethod
     def _validate_request(request: ConnectionSearchRequest) -> None:
-        if not request.from_stop_id.strip():
-            raise ValueError("from_stop_id cannot be empty")
-        if not request.to_stop_id.strip():
-            raise ValueError("to_stop_id cannot be empty")
+        if not request.from_group_id.strip():
+            raise ValueError("from_group_id cannot be empty")
+        if not request.to_group_id.strip():
+            raise ValueError("to_group_id cannot be empty")
         if not isinstance(request.departure_time, datetime):
             raise TypeError("departure_time must be a datetime")
         if request.departure_time.tzinfo is not None:
@@ -299,7 +328,6 @@ class ZTMConnectionSearchService:
             templates = data.connections_by_service_day.get(day)
             if templates:
                 day_midnight = datetime(day.year, day.month, day.day)
-                # Offset in seconds from request.departure_time to day_midnight
                 day_offset_secs = int((day_midnight - departure_time).total_seconds())
                 start_secs = -day_offset_secs
                 end_secs = horizon_secs - day_offset_secs
@@ -337,16 +365,16 @@ class ZTMConnectionSearchService:
         if len(daily_lists) == 1:
             return daily_lists[0]
 
-        # C-level tuple comparison on (dep_rel_secs, arr_rel_secs, day, tpl)
-        # avoids Python key= callbacks across hundreds of thousands of items.
         return list(merge(*daily_lists))
 
     def _reconstruct_connection(
         self,
         *,
         data: PrecomputedData,
-        origin_stop_id: str,
-        destination_stop_id: str,
+        from_group_id: str,
+        from_stop_name: str,
+        to_group_id: str,
+        to_stop_name: str,
         destination_label: _Label,
     ) -> Connection | None:
         segments: list[tuple[date, ServiceConnectionTemplate]] = []
@@ -360,8 +388,6 @@ class ZTMConnectionSearchService:
         if not segments:
             return None
 
-        # Collapse consecutive adjacent-stop segments on the same trip into
-        # one passenger-facing leg.
         grouped: list[list[tuple[date, ServiceConnectionTemplate]]] = []
         for service_day, tpl in segments:
             if (
@@ -405,19 +431,14 @@ class ZTMConnectionSearchService:
                 )
             )
 
-        origin = data.stops_by_id.get(origin_stop_id)
-        destination = data.stops_by_id.get(destination_stop_id)
-        if origin is None or destination is None:
-            return None
-
         first_departure = legs[0].departure_time
         final_arrival = legs[-1].arrival_time
 
         return Connection(
-            from_stop_id=origin_stop_id,
-            from_stop_name=origin.stop_name,
-            to_stop_id=destination_stop_id,
-            to_stop_name=destination.stop_name,
+            from_group_id=from_group_id,
+            from_stop_name=from_stop_name,
+            to_group_id=to_group_id,
+            to_stop_name=to_stop_name,
             departure_time=first_departure,
             arrival_time=final_arrival,
             duration_seconds=int((final_arrival - first_departure).total_seconds()),
