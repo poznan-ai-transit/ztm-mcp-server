@@ -22,6 +22,8 @@ def load_judged_answers(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     answers = []
     for row in data["results"]["results"]:
+        if row["gradingResult"] is None:  # no answer because of an API error
+            continue
         for check in row["gradingResult"]["componentResults"]:
             if check["assertion"]["type"] == "llm-rubric":
                 criterion = check["assertion"]["value"]
