@@ -224,6 +224,17 @@ def test_get_next_departures(sample_gtfs):
     assert departures[1]["departure_datetime"] == "2026-06-16T01:30:00"
 
 
+@pytest.mark.parametrize("pickup_type", ["0", "2", "3"])
+def test_no_boarding_calls_do_not_consume_departure_limit(sample_gtfs, pickup_type):
+    first, later = [row for row in sample_gtfs["stop_times"] if row["stop_id"] == "S1"]
+    first["pickup_type"] = "1"
+    later.update(pickup_type=pickup_type, drop_off_type="1")
+    schedule = _loaded(sample_gtfs)
+
+    departures = schedule.get_next_departures("S1", after_secs=0, day=date(2026, 6, 15), limit=1)
+    assert [d["trip_id"] for d in departures] == ["T2"]
+
+
 @pytest.mark.parametrize("route_type,mode", [("0", "tram"), ("3", "bus")])
 def test_departure_transport_mode_uses_route_type(sample_gtfs, route_type, mode):
     sample_gtfs["routes"][0]["route_type"] = route_type
