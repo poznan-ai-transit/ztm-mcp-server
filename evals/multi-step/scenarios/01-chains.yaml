@@ -69,3 +69,20 @@
     - type: llm-rubric
       # Route 24 is not in the pinned timetable; search_routes returns similar numbers (4, 124, 224...).
       value: The answer says that the stop "Rondo Kaponiera" exists and that route 24 does not exist or was not found.
+
+- description: M25 Departures "today" when the model knows the date
+  metadata: { mode: 1 }
+  vars:
+    today: '2026-11-24'
+    question: 'When does line 15 leave stop Rondo Kaponiera today at 12:00?'
+  assert:
+    - type: javascript
+      value: |
+        const deps = context.providerResponse.metadata.toolCalls.filter(c => c.name === 'get_departures');
+        return deps.length > 0 && deps.every(c => c.args.date === context.vars.today);
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures

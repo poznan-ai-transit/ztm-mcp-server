@@ -11,7 +11,9 @@ function readConstant(file, name) {
   return match[1];
 }
 
+// vars.today is optional: chat apps usually tell the model the current date.
 module.exports = ({ vars }) => [
   { role: 'system', content: readConstant('server.py', 'SERVER_INSTRUCTIONS') },
+  ...(vars.today ? [{ role: 'system', content: `Today is ${vars.today}.` }] : []),
   { role: 'user', content: vars.question },
 ];
