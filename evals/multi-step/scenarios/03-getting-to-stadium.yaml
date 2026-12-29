@@ -12,7 +12,7 @@
     - type: javascript
       value: file://../lib/assertions.js:reportsDepartures
       # Line 15 reaches the stadium only towards Junikowo.
-      config: { headsign: Junikowo }
+      config: { stop: Rondo Kaponiera, line: '15', headsign: Junikowo }
     - type: llm-rubric
       transform: file://../lib/assertions.js:withDepartures
       value: >-

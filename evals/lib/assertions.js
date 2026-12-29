@@ -82,18 +82,22 @@ function noDeparturesCall(output, ctx) {
   return calls(ctx).some((c) => c.name === 'get_departures') ? fail('Unexpected get_departures call') : ok;
 }
 
-// The answer gives at least one departure time from get_departures.
-// config: { headsign?: count only this direction }
+// The answer gives at least one departure time from get_departures for this stop, line and vars.date.
+// config: { stop, line, headsign?: count only this direction }
 function reportsDepartures(output, ctx) {
-  const wanted = ctx.config?.headsign;
+  const { stop, line, headsign } = ctx.config;
+  const { date } = ctx.vars;
+  const wanted = `line ${line} from ${stop} on ${date}${headsign ? ` towards ${headsign}` : ''}`;
   const times = new Set(calls(ctx)
     .filter((c) => c.name === 'get_departures')
-    .flatMap((c) => c.result?.departures ?? [])
-    .filter((d) => !wanted || d.trip_headsign === wanted)
+    .map((c) => c.result)
+    .filter((r) => r?.stop_name === stop && r.route_short_name === line && r.date === date)
+    .flatMap((r) => r.departures)
+    .filter((d) => !headsign || d.trip_headsign === headsign)
     .flatMap((d) => timesIn(d.departure_time).map((t) => t.norm)));
-  if (!times.size) return fail(`get_departures returned no departures${wanted ? ` towards ${wanted}` : ''}`);
+  if (!times.size) return fail(`get_departures returned no departures of ${wanted}`);
   return timesIn(output).some((t) => times.has(t.norm)) ? ok
-    : fail(`The answer gives no returned departure time${wanted ? ` towards ${wanted}` : ''}`);
+    : fail(`The answer gives no returned departure time of ${wanted}`);
 }
 
 // The answer gives the line and departure time of a journey returned by search_connection.
