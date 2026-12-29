@@ -19,6 +19,12 @@
     - type: javascript
       value: file://../lib/assertions.js:reportsDepartures
       config: { stop: Rondo Kaponiera, line: '15' }
+    - &directions_match
+      type: llm-rubric
+      transform: file://../lib/assertions.js:withDepartures
+      value: >-
+        If the answer gives the direction of a departure, it is the same as in the timetable for that time.
+        An answer without directions passes.
 
 - description: E2 Departures "today" when the model knows the date
   vars:
@@ -36,6 +42,7 @@
     - type: javascript
       value: file://../lib/assertions.js:reportsDepartures
       config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match
 
 - description: E3 Lines at a stop, then departures
   vars:
@@ -56,6 +63,7 @@
     - type: javascript
       value: file://../lib/assertions.js:reportsDepartures
       config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match
 
 - description: E4 Line existence, then departures
   vars:
@@ -72,3 +80,4 @@
     - type: javascript
       value: file://../lib/assertions.js:reportsDepartures
       config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match
