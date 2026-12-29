@@ -24,6 +24,7 @@ def load_judged_answers(path):
     for row in data["results"]["results"]:
         if row["gradingResult"] is None:  # no answer because of an API error
             continue
+        question = json.loads(row["prompt"]["raw"])[-1]["content"]  # as sent, with the date
         for check in row["gradingResult"]["componentResults"]:
             if check["assertion"]["type"] == "llm-rubric":
                 criterion = check["assertion"]["value"]
@@ -33,7 +34,7 @@ def load_judged_answers(path):
                     {
                         "test": row["testCase"]["description"],
                         "model": row["provider"]["label"],
-                        "question": row["vars"]["question"],
+                        "question": question,
                         "criterion": criterion,
                         "answer": row["response"]["output"],
                         "judge_passed": check["pass"],
