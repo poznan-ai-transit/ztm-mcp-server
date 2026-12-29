@@ -56,10 +56,9 @@
     - type: llm-rubric
       transform: file://../lib/assertions.js:withDepartures
       value: >-
-        Line 15 goes to the stadium only towards Junikowo. Listing departures in both directions is fine if
-        the answer itself states the direction of each one. The answer fails if it lists departures in
-        another direction without stating it, or if any sentence tells the user to take a departure in
-        another direction, or any of the listed departures, to get to the stadium.
+        Line 15 goes to the stadium only towards Junikowo. The answer must make clear which departures
+        go to the stadium, and all of them must be towards Junikowo in the timetable. Listing departures
+        in both directions without saying which ones go to the stadium is not enough.
 
 - description: M26 Getting to the stadium without a given line - searches for a connection
   metadata: { mode: 1 }
