@@ -17,7 +17,7 @@
       transform: file://../lib/assertions.js:withDepartures
       value: >-
         Line 15 goes to the stadium only towards Junikowo. The answer must make clear which departures
-        go to the stadium, and all of them must be towards Junikowo in the timetable. Listing departures
+        from Rondo Kaponiera go to the stadium, and all of them must be towards Junikowo in the timetable. Listing departures
         in both directions without saying which ones go to the stadium is not enough.
 
 - description: F2 Getting to the stadium without a given line - searches for a connection

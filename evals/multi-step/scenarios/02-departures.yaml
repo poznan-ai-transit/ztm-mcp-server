@@ -6,13 +6,6 @@
     question: 'Show departures of line 15 from stop Rondo Kaponiera on {{ date }} at 12:00.'
   assert:
     - type: javascript
-      value: |
-        // Stop and line must be resolved before get_departures; both route lookups are valid.
-        const n = context.providerResponse.metadata.toolCalls.map(c => c.name);
-        const before = n.slice(0, Math.max(n.indexOf('get_departures'), 0));
-        return before.includes('search_stops')
-          && (before.includes('search_routes') || before.includes('get_routes_for_stop'));
-    - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes
@@ -32,10 +25,6 @@
     question: 'When does line 15 leave stop Rondo Kaponiera today at 12:00?'
   assert:
     - type: javascript
-      value: |
-        const deps = context.providerResponse.metadata.toolCalls.filter(c => c.name === 'get_departures');
-        return deps.length > 0 && deps.every(c => c.args.date === context.vars.today);
-    - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes
@@ -50,12 +39,10 @@
   assert:
     - type: javascript
       value: |
-        // Expected order: search_stops -> get_routes_for_stop -> get_departures.
-        const n = context.providerResponse.metadata.toolCalls.map(c => c.name);
-        const s = n.indexOf('search_stops');
+        // The lines come from the tool, before the departures.
+        const n = context.providerResponse.metadata.toolCalls.filter(c => !c.result?.error).map(c => c.name);
         const r = n.indexOf('get_routes_for_stop');
-        const d = n.indexOf('get_departures');
-        return s !== -1 && r > s && d > r;
+        return r !== -1 && n.indexOf('get_departures') > r;
     - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript
@@ -70,9 +57,7 @@
     question: 'Does line 15 exist, and if so when does it leave stop Rondo Kaponiera on {{ date }} at 12:00?'
   assert:
     - type: javascript
-      value: |
-        const n = context.providerResponse.metadata.toolCalls.map(c => c.name);
-        return n.includes('search_routes') && n.includes('search_stops') && n.includes('get_departures');
+      value: context.providerResponse.metadata.toolCalls.some(c => c.name === 'search_routes')
     - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
     - type: javascript

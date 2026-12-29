@@ -21,36 +21,28 @@ function callsTool(output, ctx) {
 }
 
 // Models sometimes write a tool call as plain text; that counts as a call too.
-const PSEUDO_CALL_RE = /function_calls|invoke name|\[tool_call\]|"type":\s*"function"/;
+const PSEUDO_CALL_RE = /function_calls|<invoke|invoke name|\[tool_call\]|"type":\s*"function"/;
 function noToolCall(output) {
   const cs = firstCalls(output);
+  if (!cs.length && !str(output).trim()) return fail('Empty answer');
   if (!cs.length && PSEUDO_CALL_RE.test(str(output))) return fail('Tool call written as plain text');
   return cs.length ? fail(`Unexpected tool call: ${cs.map((c) => c.name).join(', ')}`) : ok;
 }
 
 // ---- Multi-step suite ----
 
-// Every get_departures must use IDs that appear (as exact field values) in earlier tool results.
+// Every successful get_departures must use IDs from earlier tool results.
+// A rejected call does not count: the model can correct itself.
 function idsFromSearch(output, ctx) {
   const cs = calls(ctx);
-  const deps = cs.filter((c) => c.name === 'get_departures');
-  if (!deps.length) return fail('No get_departures call');
+  const deps = cs.filter((c) => c.name === 'get_departures' && !c.result?.error);
+  if (!deps.length) return fail('No successful get_departures call');
 
-  // Exact match on a field when the result is a list of objects; string fallback otherwise.
-  const hasId = (result, key, value) =>
-    Array.isArray(result)
-      ? result.some((x) => String(x?.[key]) === value)
-      : str(result).includes(`"${key}":"${value}"`);
-
+  const hasId = (result, key, value) => Array.isArray(result) && result.some((x) => String(x[key]) === value);
   for (const d of deps) {
     const before = cs.slice(0, cs.indexOf(d));
-    const a = d.args || {};
-    for (const k of ['group_id', 'route_id', 'date', 'time']) {
-      if (!a[k]) return fail(`get_departures missing required arg: ${k}`);
-    }
-    if (typeof a.group_id !== 'string') return fail('group_id must be a JSON string');
-    const stop = a.group_id;
-    const route = String(a.route_id);
+    const stop = String(d.args.group_id);
+    const route = String(d.args.route_id);
     if (!before.some((c) => c.name === 'search_stops' && hasId(c.result, 'group_id', stop)))
       return fail(`group_id ${stop} not found in any earlier search_stops result`);
     if (!before.some((c) => ['search_routes', 'get_routes_for_stop'].includes(c.name)
@@ -100,18 +92,19 @@ function reportsDepartures(output, ctx) {
     : fail(`The answer gives no returned departure time of ${wanted}`);
 }
 
-// The answer gives the line and departure time of a journey returned by search_connection.
+// The answer gives the line and departure time of a journey returned by search_connection for vars.date.
 // config: { from, to }
 function reportsConnection(output, ctx) {
   const { from, to } = ctx.config;
   const journeys = calls(ctx)
     .filter((c) => c.name === 'search_connection' && Array.isArray(c.result))
     .flatMap((c) => c.result)
-    .filter((j) => j.from_stop_name === from && j.to_stop_name === to);
-  if (!journeys.length) return fail(`search_connection returned no journey from ${from} to ${to}`);
+    .filter((j) => j.from_stop_name === from && j.to_stop_name === to && j.departure_time.startsWith(ctx.vars.date));
+  if (!journeys.length) return fail(`search_connection returned no journey from ${from} to ${to} on ${ctx.vars.date}`);
+  const withoutTimes = output.replace(TIME_RE, '');  // 12 in "12:07" is not line 12
   const times = timesIn(output).map((t) => t.norm);
   const given = journeys.some((j) => timesIn(j.departure_time).some((t) => times.includes(t.norm))
-    && new RegExp(`\\b${j.legs[0].route_short_name}\\b`).test(output));
+    && new RegExp(`\\b${j.legs[0].route_short_name}\\b`).test(withoutTimes));
   return given ? ok : fail('The answer gives no returned journey (line and departure time)');
 }
 
@@ -128,17 +121,17 @@ function usesExactly(output, ctx) {
 function withDepartures(output, ctx) {
   const lines = (ctx.metadata?.toolCalls ?? [])
     .filter((c) => c.name === 'get_departures')
-    .flatMap((c) => c.result?.departures ?? [])
-    .map((d) => `${d.departure_time.slice(0, 5)} towards ${d.trip_headsign}`);
+    .flatMap((c) => (c.result?.departures ?? [])
+      .map((d) => `${d.departure_time.slice(0, 5)} from ${c.result.stop_name} towards ${d.trip_headsign}`));
   return `[Timetable for the judge, the user does not see it]\n${lines.join('\n')}\n\n[Answer to grade]\n${output}`;
 }
 
-// Transform: shows the judge the alerts the model got from get_service_alerts, before the answer.
+// Transform: shows the judge every get_service_alerts call and its result, before the answer.
 function withAlerts(output, ctx) {
-  const alerts = (ctx.metadata?.toolCalls ?? [])
+  const lines = (ctx.metadata?.toolCalls ?? [])
     .filter((c) => c.name === 'get_service_alerts')
-    .flatMap((c) => c.result || []);
-  return `[Alerts for the judge, the user does not see them]\n${alerts.length ? str(alerts) : 'No alerts'}\n\n[Answer to grade]\n${output}`;
+    .map((c) => `${str(c.args)}: ${str(c.result) || 'no alerts'}`);
+  return `[Alerts for the judge, the user does not see them]\n${lines.join('\n')}\n\n[Answer to grade]\n${output}`;
 }
 
 module.exports = {

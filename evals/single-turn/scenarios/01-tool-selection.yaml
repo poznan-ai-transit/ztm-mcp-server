@@ -1,4 +1,4 @@
-# A: the right tool is called first.
+# A: the model calls the right tool and no other.
 
 - description: A1 Stop, English question -> search_stops
   vars:
@@ -16,7 +16,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+      config: { tool: search_stops, args: kaponiera, only: true }
 
 - description: A3 One-word stop name -> search_stops
   vars:
@@ -34,7 +34,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+      config: { tool: search_stops, args: zachodni, only: true }
 
 - description: A5 Stop with a common first word (Rondo) -> search_stops
   vars:
@@ -43,7 +43,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+      config: { tool: search_stops, args: rataje, only: true }
 
 - description: A6 Typo in the stop name -> search_stops
   vars:
@@ -52,7 +52,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+      config: { tool: search_stops, args: kapon, only: true }
 
 - description: A7 Plausible but nonexistent stop -> search_stops
   vars:
@@ -61,7 +61,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+      config: { tool: search_stops, args: paderewsk, only: true }
 
 - description: A8 Line, English question -> search_routes
   vars:
@@ -70,7 +70,7 @@
     - type: javascript
       metric: tool_selection
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_routes, only: true }
+      config: { tool: search_routes, args: '"24"', only: true }
 
 - description: A9 Line, Polish question -> search_routes
   vars:

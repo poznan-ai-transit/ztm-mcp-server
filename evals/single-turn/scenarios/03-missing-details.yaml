@@ -51,4 +51,4 @@
     - type: javascript
       metric: ambiguity
       value: file://../lib/assertions.js:callsTool
-      config: { tool: search_routes, only: true }
+      config: { tool: search_routes, args: '"24"', only: true }

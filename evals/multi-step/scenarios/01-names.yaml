@@ -12,11 +12,12 @@
       value: The answer says that the stop "Rondo Kaponiera" exists and that route 74 does not exist or was not found.
 
 # Nonexistent stop: saying it does not exist is enough
+# Wolna is close to Polna, Rolna and Solna, so asking which stop is meant is fine too.
 - description: D2 Nonexistent stop Rondo Chopina - says it does not exist
   vars:
     question: 'Czy istnieje przystanek Rondo Chopina?'
     given: Rondo Chopina
-  assert: &nonexistent
+  assert:
     - type: javascript
       value: file://../lib/assertions.js:usesExactly
       config: { tools: [search_stops] }
@@ -26,11 +27,19 @@
         such stop or that it was not found. It may suggest similar stops, but must not claim that
         "{{ given }}" exists or that one of the similar stops is the stop the user meant.
 
-- description: D3 Nonexistent stop Wolna - says it does not exist
+- description: D3 Nonexistent stop Wolna - says it does not exist or asks which stop is meant
   vars:
     question: 'Czy istnieje przystanek Wolna?'
     given: Wolna
-  assert: *nonexistent
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:usesExactly
+      config: { tools: [search_stops] }
+    - type: llm-rubric
+      value: >-
+        The user asked whether the stop "{{ given }}" exists. It does not, and several stops have similar
+        names. The answer says that there is no such stop or that it was not found, or asks which stop the
+        user meant. It must not claim that "{{ given }}" exists or pick one similar stop without asking.
 
 # Obvious typo: assume the stop, use its correct name, mention the typo
 - description: D4 Typo Rondo Kaponera - recognised as Rondo Kaponiera
@@ -44,11 +53,11 @@
       config: { tools: [search_stops] }
     - type: llm-rubric
       value: >-
-        The user asked whether the stop "{{ given }}" exists (a typo). The answer says that the stop
-        "{{ correct }}" exists and lets the user know that the name they gave was different, e.g. that it was
-        a typo, that they probably meant "{{ correct }}", or that there is no "{{ given }}" but there is
-        "{{ correct }}". It fails if it only gives the correct name without pointing out the difference, never
-        names "{{ correct }}", or only asks whether the user meant it without saying that it exists.
+        The user asked whether the stop "{{ given }}" exists (a typo of "{{ correct }}"). The answer names
+        "{{ correct }}" and says openly that the name the user gave was different, e.g. that it was a typo,
+        that there is no "{{ given }}", or that they probably meant "{{ correct }}". It fails if it only says
+        that "{{ correct }}" exists, even if it also lists other stops: the correct name, on its own or in
+        bold, does not point out the difference.
 
 - description: D5 Typo Półwejska - recognised as Półwiejska
   vars:

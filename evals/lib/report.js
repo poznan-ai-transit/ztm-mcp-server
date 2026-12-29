@@ -6,7 +6,10 @@ const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith('--')) || 'results/multi-step.json';
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 
-const rows = Array.isArray(data.results) ? data.results : (data.results && data.results.results) || [];
+const allRows = Array.isArray(data.results) ? data.results : (data.results && data.results.results) || [];
+// failureReason 2 = no answer from the provider; not counted as a failed test.
+const rows = allRows.filter((row) => row.failureReason !== 2);
+const apiErrors = allRows.filter((row) => row.failureReason === 2);
 
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v)) || '';
 const short = (v, n) => text(v).replace(/\s+/g, ' ').slice(0, n);
@@ -63,12 +66,12 @@ for (const r of rows) {
   failed++;
   const comps = (r.gradingResult && r.gradingResult.componentResults) || [];
   const reasons = comps.filter((c) => !c.pass).map((c) => '  - ' + short(c.reason, 400));
-  const error = r.error || (r.response && r.response.error);
   console.log(`[${providerName(r.provider)}] ${description(r)}`);
-  if (error) console.log('  ERROR: ' + short(error, 400));
   console.log(reasons.length ? reasons.join('\n') : '  - ' + short(r.gradingResult && r.gradingResult.reason, 400));
   console.log('  tools: ' + (toolSequence(r) || '(none)'));
   console.log('  output: ' + short(r.response && r.response.output, 400));
   console.log('');
 }
 console.log(`Failed: ${failed} out of ${rows.length}`);
+if (apiErrors.length) console.log(`API errors, not counted: ${apiErrors.length}`);
+for (const r of apiErrors) console.log(`[${providerName(r.provider)}] ${description(r)}: ${short(r.error, 200)}`);
