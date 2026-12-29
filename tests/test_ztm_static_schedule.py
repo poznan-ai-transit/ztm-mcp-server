@@ -188,6 +188,36 @@ def test_load_orders_trip_stops_by_sequence(sample_gtfs):
     assert [time.stop_id for time in times] == ["S1", "S2"]
 
 
+def test_load_rejects_arrival_after_departure_at_same_stop(sample_gtfs):
+    first = sample_gtfs["stop_times"][0]
+    first.update(arrival_time="05:39:00", departure_time="05:38:00")
+
+    with pytest.raises(ValueError, match=r"Trip 'T1': arrival after departure at stop 'S1'"):
+        _loaded(sample_gtfs)
+
+
+def test_load_rejects_negative_travel_time_in_stop_sequence_order(sample_gtfs):
+    second = sample_gtfs["stop_times"][1]
+    second.update(arrival_time="05:37:00", departure_time="05:37:00")
+    sample_gtfs["stop_times"].reverse()
+
+    with pytest.raises(
+        ValueError, match=r"Trip 'T1': departure at stop 'S1'.*arrival at stop 'S2'"
+    ):
+        _loaded(sample_gtfs)
+
+
+@pytest.mark.parametrize("arrival", ["23:58:00", "24:03:00"])
+def test_load_accepts_equal_times_and_travel_past_midnight(sample_gtfs, arrival):
+    first, second = sample_gtfs["stop_times"][:2]
+    first.update(arrival_time="23:58:00", departure_time="23:58:00")
+    second.update(arrival_time=arrival, departure_time=arrival)
+
+    schedule = _loaded(sample_gtfs)
+
+    assert len(schedule.data.stop_times_by_trip["T1"]) == 2
+
+
 def test_get_routes_for_stop(sample_gtfs):
     schedule = _loaded(sample_gtfs)
     assert {route.route_id for route in schedule.get_routes_for_stop("S2")} == {"R1", "R2"}

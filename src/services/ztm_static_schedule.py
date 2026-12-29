@@ -469,8 +469,22 @@ class ZTMStaticSchedule:
             )
             data.stop_times_by_trip.setdefault(st.trip_id, []).append(st)
 
-        for stop_times in data.stop_times_by_trip.values():
+        for trip_id, stop_times in data.stop_times_by_trip.items():
             stop_times.sort(key=lambda st: st.stop_sequence)
+            previous = None
+            for stop_time in stop_times:
+                if stop_time.arrival_secs > stop_time.departure_secs:
+                    raise ValueError(
+                        f"Trip {trip_id!r}: arrival after departure at stop "
+                        f"{stop_time.stop_id!r} (sequence {stop_time.stop_sequence})"
+                    )
+                if previous is not None and previous.departure_secs > stop_time.arrival_secs:
+                    raise ValueError(
+                        f"Trip {trip_id!r}: departure at stop {previous.stop_id!r} "
+                        f"(sequence {previous.stop_sequence}) is after arrival at stop "
+                        f"{stop_time.stop_id!r} (sequence {stop_time.stop_sequence})"
+                    )
+                previous = stop_time
 
     def _build_departure_index(self, data: PrecomputedData) -> None:
         for trip_id, stop_times in data.stop_times_by_trip.items():
