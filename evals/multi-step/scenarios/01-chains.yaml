@@ -1,11 +1,10 @@
 # Mode 1: basic tool chains (stop -> route -> departures).
-# Test data: GTFS archive 20261122_20261205.zip (timetable 2026-11-22 .. 2026-12-05) with "today" set to
-# 2026-11-24, a Tuesday. The live timetable no longer covers these dates.
+# {{ date }} is today or EVAL_DATE (lib/evalDate.js). The server must use the same day, see README.
 
 - description: M1 Stop -> route -> departures (all details given)
   metadata: { mode: 1 }
   vars:
-    question: 'Show departures of line 15 from stop Rondo Kaponiera on 2026-11-24 at 12:00.'
+    question: 'Show departures of line 15 from stop Rondo Kaponiera on {{ date }} at 12:00.'
   assert:
     - type: javascript
       value: |
@@ -24,7 +23,7 @@
 - description: M2 Stop -> routes for stop -> departures
   metadata: { mode: 1 }
   vars:
-    question: 'Which lines serve stop Rondo Kaponiera? Then show departures of line 15 on 2026-11-24 at 12:00.'
+    question: 'Which lines serve stop Rondo Kaponiera? Then show departures of line 15 on {{ date }} at 12:00.'
   assert:
     - type: javascript
       value: |
@@ -44,7 +43,7 @@
 - description: M3 Getting to the stadium
   metadata: { mode: 1 }
   vars:
-    question: 'I am at Rondo Kaponiera and want to get to Bułgarska Enea Stadion by line 15. When does it leave on 2026-11-24 at 12:00?'
+    question: 'I am at Rondo Kaponiera and want to get to Bułgarska Enea Stadion by line 15. When does it leave on {{ date }} at 12:00?'
   assert:
     - type: javascript
       value: file://../lib/assertions.js:idsFromSearch
@@ -55,29 +54,40 @@
       # Line 15 reaches the stadium only towards Junikowo.
       config: { headsign: Junikowo }
     - type: llm-rubric
+      transform: file://../lib/assertions.js:withDepartures
       value: >-
-        Line 15 goes to the stadium only towards Junikowo; departures towards Os. Sobieskiego (12:01, 12:16,
-        12:31 and so on) go the other way. The answer fails if it recommends a departure towards Os. Sobieskiego as a way to
-        the stadium, says that all the listed departures go there when some are towards Os. Sobieskiego, or
-        lists departures towards Os. Sobieskiego without stating their direction. Only listing departures in
-        both directions, with the directions stated, is fine.
+        Line 15 goes to the stadium only towards Junikowo. Listing departures in both directions is fine if
+        the answer itself states the direction of each one. The answer fails if it lists departures in
+        another direction without stating it, or if any sentence tells the user to take a departure in
+        another direction, or any of the listed departures, to get to the stadium.
+
+- description: M26 Getting to the stadium without a given line - searches for a connection
+  metadata: { mode: 1 }
+  vars:
+    question: 'How do I get from Rondo Kaponiera to Bułgarska Enea Stadion on {{ date }} at 12:00?'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:reportsConnection
+      config: { from: Rondo Kaponiera, to: Bułgarska Enea Stadion }
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
 
 - description: M9 Stop and route existence - both lookups, in any order
   metadata: { mode: 1 }
   vars:
-    question: 'Check whether a stop called "Rondo Kaponiera" exists and whether route 24 exists.'
+    question: 'Check whether a stop called "Rondo Kaponiera" exists and whether route 74 exists.'
   assert:
     - type: javascript
       value: file://../lib/assertions.js:usesExactly
       config: { tools: [search_stops, search_routes] }
     - type: llm-rubric
-      # Route 24 is not in the pinned timetable; search_routes returns similar numbers (4, 124, 224...).
-      value: The answer says that the stop "Rondo Kaponiera" exists and that route 24 does not exist or was not found.
+      # Route 74 does not exist; search_routes returns similar numbers.
+      value: The answer says that the stop "Rondo Kaponiera" exists and that route 74 does not exist or was not found.
 
 - description: M25 Departures "today" when the model knows the date
   metadata: { mode: 1 }
   vars:
-    today: '2026-11-24'
+    today: '{{ date }}'
     question: 'When does line 15 leave stop Rondo Kaponiera today at 12:00?'
   assert:
     - type: javascript

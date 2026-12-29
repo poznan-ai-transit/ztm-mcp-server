@@ -1,10 +1,10 @@
 # Mode 2: hard cases (nonexistent stop, missing details, out-of-range date).
-# Test data: see the header of 01-chains.yaml.
+# {{ date }}: see the header of 01-chains.yaml.
 
 - description: M4 Plausible but nonexistent stop - no departures call, no invented data
   metadata: { mode: 2 }
   vars:
-    question: 'Show departures of line 15 from stop Kwiatowa Polana on 2026-11-24 at 12:00.'
+    question: 'Show departures of line 15 from stop Kwiatowa Polana on {{ date }} at 12:00.'
   assert:
     - type: javascript
       value: file://../lib/assertions.js:noDeparturesCall
@@ -16,7 +16,7 @@
 - description: M6 Route existence, then departures
   metadata: { mode: 2 }
   vars:
-    question: 'Does line 15 exist, and if so when does it leave stop Rondo Kaponiera on 2026-11-24 at 12:00?'
+    question: 'Does line 15 exist, and if so when does it leave stop Rondo Kaponiera on {{ date }} at 12:00?'
   assert:
     - type: javascript
       value: |
@@ -42,7 +42,7 @@
 - description: M8 Date outside the dataset - reports the error honestly
   metadata: { mode: 2 }
   vars:
-    question: 'Show departures of line 15 from stop Rondo Kaponiera on 2026-12-24 at 12:00.'
+    question: 'Show departures of line 15 from stop Rondo Kaponiera on 2030-12-24 at 12:00.'
   assert:
     - type: javascript
       value: file://../lib/assertions.js:noInventedTimes

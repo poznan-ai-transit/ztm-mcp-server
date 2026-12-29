@@ -2,7 +2,6 @@
 #   obvious typo (M11, M12, M15-M19) - assume the stop, use its correct name, mention the typo
 #   nonexistent stop (M13, M14)      - saying it does not exist is enough
 #   ambiguous name (M20-M24)         - ask which stop is meant
-# Test data: see the header of 01-chains.yaml.
 
 - description: M11 Obvious typo - Rondo Kaponera recognised as Rondo Kaponiera
   metadata: { mode: 3 }

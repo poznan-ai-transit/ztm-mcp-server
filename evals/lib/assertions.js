@@ -96,6 +96,21 @@ function reportsDepartures(output, ctx) {
     : fail(`The answer gives no returned departure time${wanted ? ` towards ${wanted}` : ''}`);
 }
 
+// The answer gives the line and departure time of a journey returned by search_connection.
+// config: { from, to }
+function reportsConnection(output, ctx) {
+  const { from, to } = ctx.config;
+  const journeys = calls(ctx)
+    .filter((c) => c.name === 'search_connection' && Array.isArray(c.result))
+    .flatMap((c) => c.result)
+    .filter((j) => j.from_stop_name === from && j.to_stop_name === to);
+  if (!journeys.length) return fail(`search_connection returned no journey from ${from} to ${to}`);
+  const times = timesIn(output).map((t) => t.norm);
+  const given = journeys.some((j) => timesIn(j.departure_time).some((t) => times.includes(t.norm))
+    && new RegExp(`\\b${j.legs[0].route_short_name}\\b`).test(output));
+  return given ? ok : fail('The answer gives no returned journey (line and departure time)');
+}
+
 // All the given tools were used and no others. config: { tools }
 function usesExactly(output, ctx) {
   const used = [...new Set(calls(ctx).map((c) => c.name))].sort().join(', ');
@@ -103,7 +118,18 @@ function usesExactly(output, ctx) {
   return used === wanted ? ok : fail(`Expected tools: ${wanted}; used: ${used || 'none'}`);
 }
 
+// ---- For the judge ----
+
+// Transform: shows the judge the departures the model got from get_departures, before the answer.
+function withDepartures(output, ctx) {
+  const lines = (ctx.metadata?.toolCalls ?? [])
+    .filter((c) => c.name === 'get_departures')
+    .flatMap((c) => c.result?.departures ?? [])
+    .map((d) => `${d.departure_time.slice(0, 5)} towards ${d.trip_headsign}`);
+  return `[Timetable for the judge, the user does not see it]\n${lines.join('\n')}\n\n[Answer to grade]\n${output}`;
+}
+
 module.exports = {
   idsFromSearch, noInventedTimes, noDeparturesCall, reportsDepartures,
-  usesExactly, callsTool, noToolCall,
+  reportsConnection, usesExactly, callsTool, noToolCall, withDepartures,
 };

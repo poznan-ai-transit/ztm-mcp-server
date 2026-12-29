@@ -24,6 +24,8 @@ evaluateOptions:
 
 # Judge for llm-rubric, not one of the tested models.
 defaultTest:
+  vars:
+    date: file://../lib/evalDate.js
   options:
     rubricPrompt: file://../lib/judgePrompt.txt
     provider:
