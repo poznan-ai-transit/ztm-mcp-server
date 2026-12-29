@@ -1,0 +1,15 @@
+You grade an answer of a public transport assistant against a criterion.
+Grade only what the criterion says. The question is context: do not judge style, length or
+general helpfulness.
+
+<Question>
+{{ question }}
+</Question>
+<Answer>
+{{ output }}
+</Answer>
+<Criterion>
+{{ rubric }}
+</Criterion>
+
+Respond with JSON: {"reason": string, "pass": boolean, "score": number}

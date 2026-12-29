@@ -26,6 +26,7 @@ evaluateOptions:
 # Judge for llm-rubric, not one of the tested models.
 defaultTest:
   options:
+    rubricPrompt: file://../lib/judgePrompt.txt
     provider:
       id: openrouter:openai/gpt-4.1
       config:
