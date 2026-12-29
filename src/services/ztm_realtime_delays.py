@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from types import MappingProxyType
 from typing import Any
@@ -13,9 +15,12 @@ from google.transit import gtfs_realtime_pb2
 
 from ini import ini
 from logging_config import logger
-from services.ztm_schedule_repository import ScheduleRepository
+from services.refresh_executor import refresh_executor
+from services.ztm_schedule_repository import ScheduleEntry, ScheduleRepository
 from services.ztm_static_schedule import (
+    PrecomputedData,
     StopTime,
+    ZTMStaticSchedule,
     secs_to_datetime,
     secs_to_hms,
 )
@@ -135,25 +140,22 @@ class ZTMRealtimeDelays:
     # Loading
     # -----------------------------------------------------------------------
 
-    def refresh(self) -> RealtimeSnapshot:
+    def refresh(self, *, executor: ProcessPoolExecutor | None = None) -> RealtimeSnapshot:
         """
         Fetch realtime data and atomically replace the current snapshot.
 
         If fetching or parsing trip updates fails, the previous snapshot remains available.
         """
         with self._refresh_lock:
-            logger.info("Fetching ZTM realtime delays and vehicle positions")
-
-            feed = self.fetch_feed()
-            vehicle_feed: gtfs_realtime_pb2.FeedMessage | None = None
-            try:
-                vehicle_feed = self.fetch_vehicle_positions()
-            except GTFSRealtimeError:
-                logger.warning(
-                    "Unable to fetch vehicle_positions.pb; continuing with trip updates only"
+            if executor is None:
+                new_snapshot = self._load_snapshot()
+            else:
+                result = executor.submit(_load_realtime).result()
+                new_snapshot = replace(
+                    result,
+                    trips=MappingProxyType(result.trips),
+                    vehicles_by_trip=MappingProxyType(result.vehicles_by_trip),
                 )
-
-            new_snapshot = self._build_snapshot(feed, vehicle_feed)
 
             with self._snapshot_lock:
                 self._snapshot = new_snapshot
@@ -165,6 +167,20 @@ class ZTMRealtimeDelays:
             )
 
             return new_snapshot
+
+    def _load_snapshot(self) -> RealtimeSnapshot:
+        logger.info("Fetching ZTM realtime delays and vehicle positions")
+
+        feed = self.fetch_feed()
+        vehicle_feed: gtfs_realtime_pb2.FeedMessage | None = None
+        try:
+            vehicle_feed = self.fetch_vehicle_positions()
+        except GTFSRealtimeError:
+            logger.warning(
+                "Unable to fetch vehicle_positions.pb; continuing with trip updates only"
+            )
+
+        return self._build_snapshot(feed, vehicle_feed)
 
     @staticmethod
     def _resolve_service_day(
@@ -628,6 +644,8 @@ class ZTMRealtimeDelays:
     def start_auto_refresh(
         self,
         interval_seconds: int = 30,
+        *,
+        use_worker: bool = False,
     ) -> None:
         """Start periodic realtime feed updates."""
 
@@ -640,13 +658,34 @@ class ZTMRealtimeDelays:
         self._stop_event.clear()
 
         def _runner() -> None:
-            while not self._stop_event.is_set():
-                try:
-                    self.refresh()
-                except Exception:
-                    logger.exception("Realtime refresh failed; keeping previous snapshot")
+            executor = None
+            version = None
+            try:
+                while not self._stop_event.is_set():
+                    try:
+                        if use_worker:
+                            entries = self.repository.list_schedules()
+                            if executor is None or entries is not version:
+                                if executor is not None:
+                                    executor.shutdown()
+                                executor = refresh_executor(
+                                    initializer=_init_realtime,
+                                    initargs=(_realtime_entries(entries),),
+                                )
+                                version = entries
+                            self.refresh(executor=executor)
+                        else:
+                            self.refresh()
+                    except Exception as exc:
+                        if isinstance(exc, BrokenProcessPool) and executor is not None:
+                            executor.shutdown()
+                            executor = None
+                        logger.exception("Realtime refresh failed; keeping previous snapshot")
 
-                self._stop_event.wait(timeout=interval_seconds)
+                    self._stop_event.wait(timeout=interval_seconds)
+            finally:
+                if executor is not None:
+                    executor.shutdown()
 
         self._thread = threading.Thread(
             target=_runner,
@@ -665,3 +704,39 @@ class ZTMRealtimeDelays:
             self._thread = None
 
         logger.info("Realtime refresh worker stopped")
+
+
+def _realtime_entries(entries: tuple[ScheduleEntry, ...]) -> tuple[ScheduleEntry, ...]:
+    result = []
+    for entry in entries:
+        data = entry.schedule.data
+        schedule = ZTMStaticSchedule()
+        schedule.data = PrecomputedData(
+            feed_info=data.feed_info,
+            services=data.services,
+            stops_by_id=data.stops_by_id,
+            routes_by_id=data.routes_by_id,
+            trips_by_id=data.trips_by_id,
+            stop_times_by_trip=data.stop_times_by_trip,
+        )
+        result.append(replace(entry, schedule=schedule))
+    return tuple(result)
+
+
+_realtime_service: ZTMRealtimeDelays | None = None
+
+
+def _init_realtime(entries: tuple[ScheduleEntry, ...]) -> None:
+    global _realtime_service
+    _realtime_service = ZTMRealtimeDelays(ScheduleRepository(entries))
+
+
+def _load_realtime() -> RealtimeSnapshot:
+    assert _realtime_service is not None
+    snapshot = _realtime_service._load_snapshot()
+    # MappingProxyType is not picklable. Restore read-only views when publishing.
+    return replace(
+        snapshot,
+        trips=dict(snapshot.trips),
+        vehicles_by_trip=dict(snapshot.vehicles_by_trip),
+    )

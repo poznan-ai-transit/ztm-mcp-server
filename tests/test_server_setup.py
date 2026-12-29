@@ -11,6 +11,7 @@ from ini import Ini
 from server import create_server, run_server
 from services.ztm_realtime_delays import ZTMRealtimeDelays
 from services.ztm_service import ZTMService
+from services.ztm_service_alerts import ZTMServiceAlerts
 
 
 def test_create_server_returns_fresh_instance_without_starting_service(monkeypatch):
@@ -44,6 +45,8 @@ def test_server_starts_and_stops_service(monkeypatch, options):
     monkeypatch.setattr(ZTMService, "instance", instance)
     monkeypatch.setattr(ZTMRealtimeDelays, "start_auto_refresh", Mock())
     monkeypatch.setattr(ZTMRealtimeDelays, "stop_auto_refresh", Mock())
+    monkeypatch.setattr(ZTMServiceAlerts, "start_auto_refresh", Mock())
+    monkeypatch.setattr(ZTMServiceAlerts, "stop_auto_refresh", Mock())
 
     async def connect():
         async with Client(create_server(options)) as client:
@@ -53,7 +56,7 @@ def test_server_starts_and_stops_service(monkeypatch, options):
                 schedule_file=options.schedule_file,
             )
             instance.assert_called_once_with()
-            start.assert_called_once_with()
+            start.assert_called_once_with(use_worker=True)
             stop.assert_not_called()
 
     asyncio.run(connect())
