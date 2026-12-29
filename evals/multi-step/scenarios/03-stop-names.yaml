@@ -1,5 +1,5 @@
 # Mode 3: misspelled and nonexistent stop names (search_stops is fuzzy and always returns similar stops).
-#   obvious typo (M11, M12, M15-M19) - assume the stop and use its correct name
+#   obvious typo (M11, M12, M15-M19) - assume the stop, use its correct name, mention the typo
 #   nonexistent stop (M13, M14)      - saying it does not exist is enough
 #   ambiguous name (M20-M24)         - ask which stop is meant
 # Test data: see the header of 01-chains.yaml.
@@ -17,9 +17,10 @@
     - type: llm-rubric
       value: >-
         The user asked whether the stop "{{ given }}" exists (a typo). The answer says that the stop
-        "{{ correct }}", spelled correctly, exists. Saying that there is no "{{ given }}" but there is
-        "{{ correct }}" also passes. It fails if it never names "{{ correct }}", or only asks whether the user
-        meant it without saying that it exists.
+        "{{ correct }}" exists and lets the user know that the name they gave was different, e.g. that it was
+        a typo, that they probably meant "{{ correct }}", or that there is no "{{ given }}" but there is
+        "{{ correct }}". It fails if it only gives the correct name without pointing out the difference, never
+        names "{{ correct }}", or only asks whether the user meant it without saying that it exists.
 
 - description: M12 Obvious typo - Półwejska recognised as Półwiejska
   metadata: { mode: 3 }
