@@ -10,7 +10,7 @@ from google.transit import gtfs_realtime_pb2
 
 from ini import ini
 from logging_config import logger
-from services.refresh_executor import refresh_executor
+from services.refresh_executor import RefreshStopped, RefreshWorker
 from services.ztm_static_schedule import TRANSPORT_MODES
 
 POZNAN_TZ = ZoneInfo("Europe/Warsaw")
@@ -221,8 +221,8 @@ class ZTMServiceAlerts:
         with self._refresh_lock:
             logger.info("Fetching ZTM service alerts")
             if use_worker:
-                with refresh_executor() as executor:
-                    new_snapshot = executor.submit(_load_alerts).result()
+                with RefreshWorker(self._stop_event) as executor:
+                    new_snapshot = executor.run(_load_alerts)
             else:
                 new_snapshot = self._build_snapshot(self.fetch_feed())
 
@@ -374,6 +374,8 @@ class ZTMServiceAlerts:
             while not self._stop_event.is_set():
                 try:
                     self.refresh(use_worker=use_worker)
+                except RefreshStopped:
+                    return
                 except Exception:
                     logger.exception("Service alerts refresh failed; keeping previous snapshot")
 

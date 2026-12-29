@@ -44,9 +44,10 @@ async def ztm_service_lifespan(
             "ztm_service_alerts": alerts_service,
         }
     finally:
-        if alerts_service is not None:
-            alerts_service.stop_auto_refresh()
+        stops = [ztm_service.stop_daily_refresh]
         if realtime_service is not None:
-            realtime_service.stop_auto_refresh()
-        ztm_service.stop_daily_refresh()
+            stops.append(realtime_service.stop_auto_refresh)
+        if alerts_service is not None:
+            stops.append(alerts_service.stop_auto_refresh)
+        await asyncio.gather(*(asyncio.to_thread(stop) for stop in stops))
         logger.info("ZTM service lifespan stopped")

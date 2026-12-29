@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from types import MappingProxyType
@@ -15,7 +13,7 @@ from google.transit import gtfs_realtime_pb2
 
 from ini import ini
 from logging_config import logger
-from services.refresh_executor import refresh_executor
+from services.refresh_executor import RefreshStopped, RefreshWorker, RefreshWorkerExited
 from services.ztm_schedule_repository import ScheduleEntry, ScheduleRepository
 from services.ztm_static_schedule import (
     PrecomputedData,
@@ -140,7 +138,7 @@ class ZTMRealtimeDelays:
     # Loading
     # -----------------------------------------------------------------------
 
-    def refresh(self, *, executor: ProcessPoolExecutor | None = None) -> RealtimeSnapshot:
+    def refresh(self, *, executor: RefreshWorker | None = None) -> RealtimeSnapshot:
         """
         Fetch realtime data and atomically replace the current snapshot.
 
@@ -150,7 +148,7 @@ class ZTMRealtimeDelays:
             if executor is None:
                 new_snapshot = self._load_snapshot()
             else:
-                result = executor.submit(_load_realtime).result()
+                result = executor.run(_load_realtime)
                 new_snapshot = replace(
                     result,
                     trips=MappingProxyType(result.trips),
@@ -668,7 +666,9 @@ class ZTMRealtimeDelays:
                             if executor is None or entries is not version:
                                 if executor is not None:
                                     executor.shutdown()
-                                executor = refresh_executor(
+                                    executor = None
+                                executor = RefreshWorker(
+                                    self._stop_event,
                                     initializer=_init_realtime,
                                     initargs=(_realtime_entries(entries),),
                                 )
@@ -676,8 +676,10 @@ class ZTMRealtimeDelays:
                             self.refresh(executor=executor)
                         else:
                             self.refresh()
+                    except RefreshStopped:
+                        return
                     except Exception as exc:
-                        if isinstance(exc, BrokenProcessPool) and executor is not None:
+                        if isinstance(exc, RefreshWorkerExited) and executor is not None:
                             executor.shutdown()
                             executor = None
                         logger.exception("Realtime refresh failed; keeping previous snapshot")

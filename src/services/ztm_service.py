@@ -17,7 +17,7 @@ import requests
 
 from ini import ini
 from logging_config import logger
-from services.refresh_executor import refresh_executor
+from services.refresh_executor import RefreshStopped, RefreshWorker
 from services.ztm_schedule_repository import WARSAW, ScheduleEntry, ScheduleRepository, warsaw_today
 from services.ztm_static_schedule import PrecomputedData, ZTMStaticSchedule
 from services.ztm_vehicle_catalog import VehicleMetadata, ZTMVehicleCatalog
@@ -159,6 +159,8 @@ class ZTMService:
                     delay = self._seconds_until_next_refresh(datetime.now(WARSAW))
                     logger.info("GTFS refresh completed; next refresh in %.0f seconds", delay)
                     self._stop_event.wait(timeout=delay)
+                except RefreshStopped:
+                    return
                 except Exception:
                     if self._stop_event.is_set():
                         return
@@ -282,10 +284,10 @@ class ZTMService:
                 services=entry.schedule.data.services,
             )
             metadata.append(replace(entry, schedule=schedule))
-        with refresh_executor() as executor:
-            entries, catalog = executor.submit(
+        with RefreshWorker(self._stop_event) as executor:
+            entries, catalog = executor.run(
                 _load_static_schedules, self._schedule_url, self._schedule_file, tuple(metadata)
-            ).result()
+            )
         if not self._stop_event.is_set():
             self._install_schedules(
                 tuple(previous[item] if isinstance(item, int) else item for item in entries),
