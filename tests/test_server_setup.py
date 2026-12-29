@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -10,6 +11,7 @@ from cli import StartupOptions
 from ini import Ini
 from server import create_server, run_server
 from services.ztm_realtime_delays import ZTMRealtimeDelays
+from services.ztm_schedule_repository import warsaw_today
 from services.ztm_service import ZTMService
 
 
@@ -31,9 +33,11 @@ def test_create_server_returns_fresh_instance_without_starting_service(monkeypat
         StartupOptions(schedule_url=""),
         StartupOptions(schedule_url="https://example.test/feed"),
         StartupOptions(schedule_file=Path("local feed.zip")),
+        StartupOptions(today=date(2020, 1, 2)),
     ],
 )
 def test_server_starts_and_stops_service(monkeypatch, options):
+    monkeypatch.setattr("services.ztm_schedule_repository._fixed_today", None)
     initialize = Mock(wraps=ZTMService.initialize)
     instance = Mock(wraps=ZTMService.instance)
     start = Mock()
@@ -55,6 +59,7 @@ def test_server_starts_and_stops_service(monkeypatch, options):
             instance.assert_called_once_with()
             start.assert_called_once_with()
             stop.assert_not_called()
+            assert options.today in (None, warsaw_today())
 
     asyncio.run(connect())
 

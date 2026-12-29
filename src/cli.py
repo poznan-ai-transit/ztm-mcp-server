@@ -55,7 +55,7 @@ def parse_args(argv: Sequence[str] | None = None) -> StartupOptions:
         "--today",
         type=date.fromisoformat,
         metavar="YYYY-MM-DD",
-        help="Use this day as today, e.g. with --schedule-url to load the schedule from that day.",
+        help="Use this day as today for schedules, e.g. with --schedule-url. Not for live data.",
     )
     args = parser.parse_args(argv)
     return StartupOptions(
