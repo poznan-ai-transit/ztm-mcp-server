@@ -92,11 +92,11 @@ returns `[]`; an unknown stop raises `ToolError`.
 
 ## `get_departures`
 
-Return scheduled departures for a stop, route, and GTFS service day.
+Return scheduled departures where boarding is allowed (`pickup_type != 1`).
 
 | Input | Type | Requirement |
 |---|---|---|
-| `stop_id` | string | Required resolved stop ID. |
+| `group_id` | string | Required stop group ID from `search_stops`. |
 | `route_id` | string | Required resolved route ID. |
 | `date` | string | Required service date, `YYYY-MM-DD`. |
 | `time` | string | Required inclusive lower bound, `HH:MM` (`00:00`–`23:59`). |
@@ -107,7 +107,7 @@ Returns an object with:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `stop_id`, `stop_name` | string | Selected stop ID and name. |
+| `group_id`, `stop_name` | string | Selected stop group ID and name. |
 | `route_id`, `route_short_name` | string | Selected route ID and displayed line. |
 | `date`, `time` | string | Requested service date and time. |
 | `direction_id` | integer or null | Requested direction filter. |
