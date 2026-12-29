@@ -1,4 +1,4 @@
-# Multi-step suite: one question, the model plans the tool sequence itself.
+# Multi-step suite: one question, the model plans the tool sequence itself. Checks the full answer.
 # Running (from evals/):
 #   npm run eval:multi          # or: npm run eval:multi:repeat
 #   npm run report:multi

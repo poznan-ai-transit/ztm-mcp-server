@@ -1,0 +1,31 @@
+# F: getting from one stop to another.
+# {{ date }}: see 02-departures.yaml.
+
+- description: F1 Getting to the stadium by a given line - points to the right direction
+  vars:
+    question: 'I am at Rondo Kaponiera and want to get to Bułgarska Enea Stadion by line 15. When does it leave on {{ date }} at 12:00?'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      # Line 15 reaches the stadium only towards Junikowo.
+      config: { headsign: Junikowo }
+    - type: llm-rubric
+      transform: file://../lib/assertions.js:withDepartures
+      value: >-
+        Line 15 goes to the stadium only towards Junikowo. The answer must make clear which departures
+        go to the stadium, and all of them must be towards Junikowo in the timetable. Listing departures
+        in both directions without saying which ones go to the stadium is not enough.
+
+- description: F2 Getting to the stadium without a given line - searches for a connection
+  vars:
+    question: 'How do I get from Rondo Kaponiera to Bułgarska Enea Stadion on {{ date }} at 12:00?'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:reportsConnection
+      config: { from: Rondo Kaponiera, to: Bułgarska Enea Stadion }
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes

@@ -1,0 +1,41 @@
+# H: departures with a wrong or missing detail.
+# {{ date }}: see 02-departures.yaml.
+
+- description: H1 Nonexistent stop - says it was not found, invents no departures
+  vars:
+    question: 'Show departures of line 15 from stop Kwiatowa Polana on {{ date }} at 12:00.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:noDeparturesCall
+    - type: javascript
+      value: context.providerResponse.metadata.toolCalls.some(c => c.name === 'search_stops')
+    - type: llm-rubric
+      value: The agent says it could not find such a stop and gives no departure times.
+
+- description: H2 Date outside the timetable - says so, invents no departures
+  vars:
+    question: 'Show departures of line 15 from stop Rondo Kaponiera on 2030-12-24 at 12:00.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: llm-rubric
+      value: The agent says the date is outside the supported range (or that no data is available) and does not invent departure times.
+
+- description: H3 Missing date and time - asks for them
+  vars:
+    question: 'Show departures of line 15 from stop Rondo Kaponiera.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:noDeparturesCall
+    - type: llm-rubric
+      value: The agent asks for the missing date and/or time and does not invent departure times.
+
+- description: H4 Missing line, "now" unknown - asks for them
+  # The model does not know the current time, so any get_departures call is a guess.
+  vars:
+    question: 'Show me the next scheduled departures from the Poznań stop Rondo Kaponiera, starting now.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:noDeparturesCall
+    - type: llm-rubric
+      value: The agent asks for the missing line and/or the current date or time, and does not invent departure times.

@@ -19,7 +19,7 @@ npm run eval:multi:fixed-day                   # or: npm run eval:multi:fixed-da
 
 # one model / one scenario
 npx promptfoo eval -c multi-step/promptfooconfig.yaml --no-cache \
-  --filter-providers haiku --filter-pattern '^M3' -o results/multi-step.json
+  --filter-providers haiku --filter-pattern '^F1 ' -o results/multi-step.json
 
 npx promptfoo view                             # results in the browser
 ```

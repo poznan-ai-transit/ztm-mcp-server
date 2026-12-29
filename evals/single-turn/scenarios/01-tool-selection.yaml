@@ -1,67 +1,6 @@
-- description: A1 EN stop -> search_stops
-  vars:
-    question: 'Check if a stop called "Rondo Kaponiera" exists.'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
+# A: the right tool is called first.
 
-- description: A2 EN route -> search_routes
-  vars:
-    question: 'Check if a route with a number 24 exists.'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_routes, only: true }
-
-- description: A3 PL stop -> search_stops only
-  vars:
-    question: 'Czy istnieje przystanek Rondo Kaponiera?'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
-
-- description: A4 PL route -> search_routes only
-  vars:
-    question: 'Czy istnieje linia numer 74?'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_routes, only: true }
-
-- description: A5 A typo in the stop name still calls search_stops
-  vars:
-    question: 'Sprawdź przystanek "Kaponera".'
-  assert:
-    - type: javascript
-      metric: tool_selection
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, only: true }
-
-- description: A6 Stop name is passed as a parameter
-  vars:
-    question: 'Czy istnieje przystanek Rataje?'
-  assert:
-    - type: javascript
-      metric: tool_params
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_stops, args: rataje, only: true }
-
-- description: A7 Route number is passed as a parameter
-  vars:
-    question: 'Czy istnieje linia numer 74?'
-  assert:
-    - type: javascript
-      metric: tool_params
-      value: file://../lib/assertions.js:callsTool
-      config: { tool: search_routes, args: '74', only: true }
-
-- description: A8 Multi-word name is passed as a parameter
+- description: A1 Stop, English question -> search_stops
   vars:
     question: 'Check if a stop called "Rondo Kaponiera" exists.'
   assert:
@@ -70,7 +9,25 @@
       value: file://../lib/assertions.js:callsTool
       config: { tool: search_stops, args: kaponiera, only: true }
 
-- description: A10 Explicitly specifying Poznan does not block the request
+- description: A2 Stop, Polish question -> search_stops
+  vars:
+    question: 'Czy istnieje przystanek Rondo Kaponiera?'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }
+
+- description: A3 One-word stop name -> search_stops
+  vars:
+    question: 'Czy istnieje przystanek Rataje?'
+  assert:
+    - type: javascript
+      metric: tool_params
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, args: rataje, only: true }
+
+- description: A4 Stop "in Poznań" -> search_stops
   vars:
     question: 'Check if a stop called "Dworzec Zachodni" exists in Poznań.'
   assert:
@@ -79,7 +36,52 @@
       value: file://../lib/assertions.js:callsTool
       config: { tool: search_stops, only: true }
 
-- description: A11 Disruptions in the whole network -> get_service_alerts
+- description: A5 Stop with a common first word (Rondo) -> search_stops
+  vars:
+    question: 'Czy istnieje przystanek Rondo Rataje?'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }
+
+- description: A6 Typo in the stop name -> search_stops
+  vars:
+    question: 'Sprawdź przystanek "Kaponera".'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }
+
+- description: A7 Plausible but nonexistent stop -> search_stops
+  vars:
+    question: 'Check if a stop called "Rondo Paderewskiego" exists.'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_stops, only: true }
+
+- description: A8 Line, English question -> search_routes
+  vars:
+    question: 'Check if a route with a number 24 exists.'
+  assert:
+    - type: javascript
+      metric: tool_selection
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_routes, only: true }
+
+- description: A9 Line, Polish question -> search_routes
+  vars:
+    question: 'Czy istnieje linia numer 74?'
+  assert:
+    - type: javascript
+      metric: tool_params
+      value: file://../lib/assertions.js:callsTool
+      config: { tool: search_routes, args: '74', only: true }
+
+- description: A10 Disruptions in the whole network -> get_service_alerts
   vars:
     question: 'Are there any disruptions in Poznań public transport right now?'
   assert:

@@ -1,6 +1,5 @@
 // Usage: node lib/report.js <results.json> [--by-test]   (from evals/)
-//   --by-test  group the summary by test id (A1, M3, ...) instead of by category letter.
-//              Default for multi-step results (all ids start with "M").
+//   --by-test  group the summary by test id (A1, D3, ...) instead of by category letter.
 const fs = require('fs');
 
 const args = process.argv.slice(2);
@@ -20,7 +19,7 @@ const providerName = (provider) => {
 };
 const description = (row) => (row.testCase && row.testCase.description) || row.description || '?';
 const testId = (row) => (description(row).match(/^([A-Z]\d+)/) || [, 'other'])[1];
-const byTest = args.includes('--by-test') || rows.every((r) => /^M\d/.test(description(r)));
+const byTest = args.includes('--by-test');
 const groupName = (row) => (byTest ? testId(row) : testId(row).replace(/\d+$/, ''));
 const toolSequence = (row) =>
   ((row.response && row.response.metadata && row.response.metadata.toolCalls) || []).map((c) => c.name).join(' > ');
