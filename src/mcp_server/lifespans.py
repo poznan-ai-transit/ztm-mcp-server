@@ -11,6 +11,7 @@ from fastmcp import FastMCP
 from cli import StartupOptions
 from logging_config import logger
 from services.ztm_realtime_delays import ZTMRealtimeDelays
+from services.ztm_schedule_repository import set_today
 from services.ztm_service import ZTMService
 from services.ztm_service_alerts import ZTMServiceAlerts
 
@@ -20,6 +21,7 @@ async def ztm_service_lifespan(
     server: FastMCP, *, options: StartupOptions
 ) -> AsyncIterator[dict[str, Any]]:
     logger.info("Starting ZTM service lifespan")
+    set_today(options.today)
     ZTMService.initialize(schedule_url=options.schedule_url, schedule_file=options.schedule_file)
     ztm_service: ZTMService = ZTMService.instance()
     # Keep MCP requests out until the initial collection has been validated and published.

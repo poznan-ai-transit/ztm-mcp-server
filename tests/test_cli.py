@@ -1,5 +1,6 @@
 """Startup argument handling without downloading data or opening a transport."""
 
+from datetime import date
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -26,6 +27,10 @@ from cli import StartupOptions, parse_args
         (
             ["--schedule-file", "my schedules/custom feed.zip"],
             StartupOptions(schedule_file=Path("my schedules/custom feed.zip")),
+        ),
+        (
+            ["--schedule-url", "--today", "2026-11-24"],
+            StartupOptions(schedule_url="", today=date(2026, 11, 24)),
         ),
     ],
 )

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,6 +16,7 @@ class StartupOptions:
 
     schedule_url: str | None = None
     schedule_file: Path | None = None
+    today: date | None = None
 
 
 def _http_url(value: str) -> str:
@@ -49,8 +51,15 @@ def parse_args(argv: Sequence[str] | None = None) -> StartupOptions:
         metavar="PATH",
         help="Load a single GTFS ZIP from this local file, relative to the working directory.",
     )
+    parser.add_argument(
+        "--today",
+        type=date.fromisoformat,
+        metavar="YYYY-MM-DD",
+        help="Use this day as today, e.g. with --schedule-url to load the schedule from that day.",
+    )
     args = parser.parse_args(argv)
     return StartupOptions(
         schedule_url=args.schedule_url,
         schedule_file=args.schedule_file,
+        today=args.today,
     )
