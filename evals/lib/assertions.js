@@ -96,39 +96,6 @@ function reportsDepartures(output, ctx) {
     : fail(`The answer gives no returned departure time${wanted ? ` towards ${wanted}` : ''}`);
 }
 
-// Departures in other directions are fine only if the direction is stated, in the same line or in the
-// heading above. config: { headsign }
-function otherDirectionsLabelled(output, ctx) {
-  const text = str(output);
-  const deps = calls(ctx).filter((c) => c.name === 'get_departures').flatMap((c) => c.result?.departures ?? []);
-  // The last word is enough: "Os. Sobieskiego" may be written as "Osiedle Sobieskiego".
-  const key = (headsign) => headsign.split(' ').pop().toLowerCase();
-  const wanted = key(ctx.config.headsign);
-  const keysAt = new Map();
-  for (const d of deps) {
-    for (const t of timesIn(d.departure_time)) {
-      keysAt.set(t.norm, (keysAt.get(t.norm) ?? new Set()).add(key(d.trip_headsign)));
-    }
-  }
-  const allKeys = [...new Set(deps.map((d) => key(d.trip_headsign)))];
-  const asked = new Set(timesIn(str(ctx.vars?.question)).map((t) => t.norm));
-
-  for (const m of text.matchAll(TIME_RE)) {
-    const time = normTime(m[1], m[2]);
-    const keys = keysAt.get(time);
-    if (!keys || keys.has(wanted) || asked.has(time)) continue;
-    const start = text.lastIndexOf('\n', m.index) + 1;
-    const end = text.indexOf('\n', m.index);
-    const line = text.slice(start, end === -1 ? undefined : end).toLowerCase();
-    const before = text.slice(0, m.index).toLowerCase();
-    const heading = allKeys.filter((k) => before.includes(k))
-      .sort((a, b) => before.lastIndexOf(b) - before.lastIndexOf(a))[0];
-    if (![...keys].some((k) => line.includes(k)) && !keys.has(heading))
-      return fail(`${m[0]} does not go towards ${ctx.config.headsign} and its direction is not stated`);
-  }
-  return ok;
-}
-
 // All the given tools were used and no others. config: { tools }
 function usesExactly(output, ctx) {
   const used = [...new Set(calls(ctx).map((c) => c.name))].sort().join(', ');
@@ -137,6 +104,6 @@ function usesExactly(output, ctx) {
 }
 
 module.exports = {
-  idsFromSearch, noInventedTimes, noDeparturesCall, reportsDepartures, otherDirectionsLabelled,
+  idsFromSearch, noInventedTimes, noDeparturesCall, reportsDepartures,
   usesExactly, callsTool, noToolCall,
 };

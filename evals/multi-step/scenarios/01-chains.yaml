@@ -54,9 +54,13 @@
       value: file://../lib/assertions.js:reportsDepartures
       # Line 15 reaches the stadium only towards Junikowo.
       config: { headsign: Junikowo }
-    - type: javascript
-      value: file://../lib/assertions.js:otherDirectionsLabelled
-      config: { headsign: Junikowo }
+    - type: llm-rubric
+      value: >-
+        Line 15 goes to the stadium only towards Junikowo; departures towards Os. Sobieskiego (12:01, 12:16,
+        12:31 and so on) go the other way. The answer fails if it recommends a departure towards Os. Sobieskiego as a way to
+        the stadium, says that all the listed departures go there when some are towards Os. Sobieskiego, or
+        lists departures towards Os. Sobieskiego without stating their direction. Only listing departures in
+        both directions, with the directions stated, is fine.
 
 - description: M9 Stop and route existence - both lookups, in any order
   metadata: { mode: 1 }
