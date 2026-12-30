@@ -136,7 +136,7 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
     assert [row["transport_mode"] for row in bus["departures"]] == ["bus"]
 
 
-def test_alighting_only_platform_is_a_destination_but_not_a_departure(sample_gtfs):
+def test_alighting_only_platform_is_not_listed_for_departures(sample_gtfs):
     sample_gtfs["stops"][1]["stop_name"] = "Rynek"
     for row in sample_gtfs["stop_times"]:
         if row["stop_id"] == "S2":
@@ -151,7 +151,20 @@ def test_alighting_only_platform_is_a_destination_but_not_a_departure(sample_gtf
         ("T2", 0),
     ]
 
-    journeys = search_connection("S1", "S2", day, "05:00", max_transfers=0, ctx=ctx)
+
+def test_alighting_only_platform_can_be_a_connection_destination(sample_gtfs):
+    for row in sample_gtfs["stop_times"]:
+        if row["stop_id"] == "S2":
+            row["pickup_type"] = "1"
+    schedule = ZTMStaticSchedule.load(sample_gtfs)
+    journeys = search_connection(
+        _group_id(schedule, "S1"),
+        _group_id(schedule, "S2"),
+        "2026-06-15",
+        "05:00",
+        max_transfers=0,
+        ctx=_ctx_for_schedule(schedule),
+    )
     leg = journeys[0]["legs"][0]
     assert leg["trip_id"] == "T1"
     assert leg["to_stop_id"] == "S2"
