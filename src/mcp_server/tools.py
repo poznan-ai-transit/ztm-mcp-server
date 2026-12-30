@@ -327,6 +327,7 @@ def get_departures(
             direction_id=direction_id,
         )
     ]
+    all_visits = {(d["trip_id"], d["stop_sequence"]) for d in platform_departures}
     departures = []
     seen_visits: set[tuple[str, int]] = set()
     for departure in sorted(
@@ -334,6 +335,9 @@ def get_departures(
     ):
         visit = (departure["trip_id"], departure["stop_sequence"])
         if visit in seen_visits:
+            continue
+        # A vehicle can stop at several platforms of the group in a row; keep only the last one.
+        if (departure["trip_id"], departure["stop_sequence"] + 1) in all_visits:
             continue
         seen_visits.add(visit)
         departures.append(departure)
