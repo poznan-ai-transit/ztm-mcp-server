@@ -10,6 +10,7 @@ from google.transit import gtfs_realtime_pb2
 
 from ini import ini
 from logging_config import logger
+from services.refresh_executor import RefreshStopped, RefreshWorker
 from services.ztm_static_schedule import TRANSPORT_MODES
 
 POZNAN_TZ = ZoneInfo("Europe/Warsaw")
@@ -215,12 +216,15 @@ class ZTMServiceAlerts:
         except Exception as exc:
             raise GTFSAlertsError(f"Unable to fetch GTFS-Realtime service alerts: {exc}") from exc
 
-    def refresh(self) -> AlertsSnapshot:
+    def refresh(self, *, use_worker: bool = False) -> AlertsSnapshot:
         """Fetch service alerts and atomically replace the current snapshot."""
         with self._refresh_lock:
             logger.info("Fetching ZTM service alerts")
-            feed = self.fetch_feed()
-            new_snapshot = self._build_snapshot(feed)
+            if use_worker:
+                with RefreshWorker(self._stop_event) as executor:
+                    new_snapshot = executor.run(_load_alerts)
+            else:
+                new_snapshot = self._build_snapshot(self.fetch_feed())
 
             with self._snapshot_lock:
                 self._snapshot = new_snapshot
@@ -357,7 +361,7 @@ class ZTMServiceAlerts:
     # Background refresh
     # -----------------------------------------------------------------------
 
-    def start_auto_refresh(self, interval_seconds: int = 60) -> None:
+    def start_auto_refresh(self, interval_seconds: int = 60, *, use_worker: bool = False) -> None:
         if interval_seconds < 1:
             raise ValueError("interval_seconds must be positive")
 
@@ -369,7 +373,9 @@ class ZTMServiceAlerts:
         def _runner() -> None:
             while not self._stop_event.is_set():
                 try:
-                    self.refresh()
+                    self.refresh(use_worker=use_worker)
+                except RefreshStopped:
+                    return
                 except Exception:
                     logger.exception("Service alerts refresh failed; keeping previous snapshot")
 
@@ -391,3 +397,8 @@ class ZTMServiceAlerts:
             self._thread = None
 
         logger.info("Service alerts refresh worker stopped")
+
+
+def _load_alerts() -> AlertsSnapshot:
+    service = ZTMServiceAlerts()
+    return service._build_snapshot(service.fetch_feed())

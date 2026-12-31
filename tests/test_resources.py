@@ -70,7 +70,7 @@ def test_dated_resource_through_mcp(repository, monkeypatch):
         ZTMService.instance().repository = repository
 
     monkeypatch.setattr(ZTMService, "initialize", initialize_with_repository)
-    monkeypatch.setattr(ZTMService, "start_daily_refresh", lambda self: None)
+    monkeypatch.setattr(ZTMService, "start_daily_refresh", lambda self, **kwargs: None)
     monkeypatch.setattr(ZTMService, "stop_daily_refresh", lambda self: None)
 
     async def check():

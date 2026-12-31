@@ -341,7 +341,7 @@ def test_new_tools_through_mcp(sample_gtfs, monkeypatch):
         ZTMService.instance().repository = _repository_with(schedule)
 
     monkeypatch.setattr(ZTMService, "initialize", initialize_with_repository)
-    monkeypatch.setattr(ZTMService, "start_daily_refresh", lambda self: None)
+    monkeypatch.setattr(ZTMService, "start_daily_refresh", lambda self, **kwargs: None)
     monkeypatch.setattr(ZTMService, "stop_daily_refresh", lambda self: None)
 
     async def check():

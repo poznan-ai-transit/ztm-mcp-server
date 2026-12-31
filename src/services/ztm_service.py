@@ -7,7 +7,7 @@ import re
 import threading
 import zipfile
 from _thread import LockType
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,8 +17,9 @@ import requests
 
 from ini import ini
 from logging_config import logger
+from services.refresh_executor import RefreshStopped, RefreshWorker
 from services.ztm_schedule_repository import WARSAW, ScheduleEntry, ScheduleRepository, warsaw_today
-from services.ztm_static_schedule import ZTMStaticSchedule
+from services.ztm_static_schedule import PrecomputedData, ZTMStaticSchedule
 from services.ztm_vehicle_catalog import VehicleMetadata, ZTMVehicleCatalog
 
 
@@ -124,7 +125,7 @@ class ZTMService:
         self.repository = ScheduleRepository()
         self.vehicle_catalog = ZTMVehicleCatalog()
 
-    def start_daily_refresh(self) -> None:
+    def start_daily_refresh(self, *, use_worker: bool = False) -> None:
         """Load selected schedules before returning, then refresh daily at 6 AM.
 
         An empty URL selects today's feed; no URL or file keeps full coverage.
@@ -141,6 +142,8 @@ class ZTMService:
                 self._schedule_file or self._schedule_url or "today in Europe/Warsaw",
             )
             refresh = self._refresh_single_schedule
+        if use_worker:
+            refresh = self._refresh_in_worker
         refresh()
 
         def _runner() -> None:
@@ -156,6 +159,8 @@ class ZTMService:
                     delay = self._seconds_until_next_refresh(datetime.now(WARSAW))
                     logger.info("GTFS refresh completed; next refresh in %.0f seconds", delay)
                     self._stop_event.wait(timeout=delay)
+                except RefreshStopped:
+                    return
                 except Exception:
                     if self._stop_event.is_set():
                         return
@@ -188,7 +193,10 @@ class ZTMService:
         return sorted(parser.archives, key=lambda item: (item.modified_at, item.filename))
 
     def _refresh_single_schedule(self) -> None:
-        """Load the selected development source and publish exactly one feed."""
+        self._publish_schedules(self._load_single_schedule())
+
+    def _load_single_schedule(self) -> tuple[ScheduleEntry, ...]:
+        """Load exactly one feed from the selected development source."""
         if self._schedule_url == "":
             today = warsaw_today()
             current = [
@@ -221,10 +229,13 @@ class ZTMService:
             with archive_zip as zf:
                 schedule = ZTMStaticSchedule.load(self._read_gtfs_zip(zf))
             entry = ScheduleEntry(source, datetime.now(WARSAW), schedule)
-        self._publish_schedules((entry,))
+        return (entry,)
 
     def _refresh_schedules(self, today: date | None = None) -> None:
-        """Publish all feeds reaching the rolling cutoff, including future feeds.
+        self._publish_schedules(self._load_schedules(today))
+
+    def _load_schedules(self, today: date | None = None) -> tuple[ScheduleEntry, ...]:
+        """Load all feeds reaching the rolling cutoff, including future feeds.
 
         Filenames prefilter downloads; actual GTFS metadata determines retained
         coverage. Any failure leaves the previous repository untouched.
@@ -236,8 +247,6 @@ class ZTMService:
         for archive in self.list_gtfs_archives():
             if archive.end_date < cutoff:
                 continue
-            if threading.current_thread() is self._thread and self._stop_event.is_set():
-                return
             entry = existing.get(archive.filename)
             if entry is None or entry.modified_at != archive.modified_at:
                 logger.info("Loading GTFS archive %s", archive.filename)
@@ -252,20 +261,47 @@ class ZTMService:
         while day <= today:
             candidate.for_date(day)
             day += timedelta(days=1)
-        self._publish_schedules(candidate.list_schedules())
+        return candidate.list_schedules()
 
     def _publish_schedules(self, entries: tuple[ScheduleEntry, ...]) -> None:
-        self.repository.replace(entries)
+        self._install_schedules(entries, self._load_vehicle_catalog())
 
+    def _load_vehicle_catalog(self) -> ZTMVehicleCatalog | None:
         try:
-            catalog = self.fetch_vehicle_catalog()
-            self.vehicle_catalog.replace(catalog)
-            logger.info("Loaded %d vehicles into accessibility catalog", len(catalog))
+            return self.fetch_vehicle_catalog()
         except Exception:
             logger.exception("Failed to refresh vehicle catalog; keeping previous catalog")
-        # Unfreeze any retired schedules from a prior refresh, sweep temporary
-        # parsing garbage, and freeze the active static schedules so Gen-2 GC
-        # never scans millions of immutable GTFS objects during searches.
+            return None
+
+    def _refresh_in_worker(self) -> None:
+        previous = self.repository.list_schedules()
+        # The worker only needs archive metadata to decide which feeds to reuse.
+        metadata = []
+        for entry in previous:
+            schedule = ZTMStaticSchedule()
+            schedule.data = PrecomputedData(
+                feed_info=entry.schedule.data.feed_info,
+                services=entry.schedule.data.services,
+            )
+            metadata.append(replace(entry, schedule=schedule))
+        with RefreshWorker(self._stop_event) as executor:
+            entries, catalog = executor.run(
+                _load_static_schedules, self._schedule_url, self._schedule_file, tuple(metadata)
+            )
+        if not self._stop_event.is_set():
+            self._install_schedules(
+                tuple(previous[item] if isinstance(item, int) else item for item in entries),
+                catalog,
+            )
+
+    def _install_schedules(
+        self, entries: tuple[ScheduleEntry, ...], catalog: ZTMVehicleCatalog | None
+    ) -> None:
+        self.repository.replace(entries)
+        if catalog is not None:
+            self.vehicle_catalog.replace(catalog)
+            logger.info("Loaded %d vehicles into accessibility catalog", len(catalog))
+        # Keep the existing GC policy for static schedules.
         gc.unfreeze()
         gc.collect()
         gc.freeze()
@@ -347,3 +383,22 @@ class ZTMService:
 
     def get_vehicle_metadata(self, vehicle_id: str | None) -> VehicleMetadata | None:
         return self.vehicle_catalog.get(vehicle_id)
+
+
+def _load_static_schedules(
+    schedule_url: str | None,
+    schedule_file: Path | None,
+    previous: tuple[ScheduleEntry, ...],
+) -> tuple[tuple[int | ScheduleEntry, ...], ZTMVehicleCatalog | None]:
+    service = object.__new__(ZTMService)
+    service.__init__(schedule_url=schedule_url, schedule_file=schedule_file)
+    service.repository.replace(previous)
+    if schedule_url is not None or schedule_file is not None:
+        entries = service._load_single_schedule()
+    else:
+        entries = service._load_schedules()
+    previous_indexes = {id(entry): index for index, entry in enumerate(previous)}
+    return (
+        tuple(previous_indexes.get(id(entry), entry) for entry in entries),
+        service._load_vehicle_catalog(),
+    )
