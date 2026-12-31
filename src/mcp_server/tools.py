@@ -194,7 +194,7 @@ def _enrich_departure_with_realtime(
     result: ScheduledDeparture = {
         **departure,
         "realtime": False,
-        "departure_delay": None,
+        "departure_delay_seconds": None,
         "realtime_departure_datetime": None,
         "realtime_status": None,
         "cancelled": False,
@@ -250,7 +250,7 @@ def _enrich_departure_with_realtime(
     if stop_update.schedule_relationship == "SKIPPED":
         return result
 
-    result["departure_delay"] = stop_update.departure_delay
+    result["departure_delay_seconds"] = stop_update.departure_delay
 
     if stop_update.predicted_departure is not None:
         result["realtime_departure_datetime"] = stop_update.predicted_departure.isoformat()
@@ -457,7 +457,17 @@ def search_connection(
         "%Y-%m-%d %H:%M",
     )
 
-    service = ZTMConnectionSearchService(schedule=schedule)
+    request_context = ctx.request_context
+    realtime_service: ZTMRealtimeDelays | None = (
+        request_context.lifespan_context.get("ztm_realtime_delays")
+        if request_context is not None
+        else None
+    )
+
+    service = ZTMConnectionSearchService(
+        schedule=schedule,
+        realtime_service=realtime_service,
+    )
 
     connections = service.search_connections(
         ConnectionSearchRequest(
