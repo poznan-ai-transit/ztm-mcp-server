@@ -1,0 +1,16 @@
+# G: disruptions.
+
+- description: G1 Disruptions on a line - agrees with the alerts from the tool
+  vars:
+    question: 'Are there any disruptions on line 15 right now?'
+  assert:
+    - type: javascript
+      value: |
+        return context.providerResponse.metadata.toolCalls
+          .some(c => c.name === 'get_service_alerts' && c.args.route_id === '15');
+    - type: llm-rubric
+      # The list of alerts can be empty.
+      transform: file://../lib/assertions.js:withAlerts
+      value: >-
+        The answer agrees with the alerts from the tool. If there are no alerts, it says that no disruptions
+        are reported and does not make any up. If there are alerts, it describes them and adds no others.

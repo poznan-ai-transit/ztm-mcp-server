@@ -49,6 +49,7 @@ python src/main.py
 python src/main.py --schedule-url                  # dev: today's schedule
 python src/main.py --schedule-url https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile  # dev: download GTFS ZIP
 python src/main.py --schedule-file src/mock_data/mock_data.zip  # dev: local GTFS ZIP
+python src/main.py --schedule-url --today 2026-11-24  # dev: schedule from a past day
 ```
 
 Test with MCP Inspector:

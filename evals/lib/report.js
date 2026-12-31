@@ -1,13 +1,15 @@
 // Usage: node lib/report.js <results.json> [--by-test]   (from evals/)
-//   --by-test  group the summary by test id (A1, M3, ...) instead of by category letter.
-//              Default for multi-step results (all ids start with "M").
+//   --by-test  group the summary by test id (A1, D3, ...) instead of by category letter.
 const fs = require('fs');
 
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith('--')) || 'results/multi-step.json';
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 
-const rows = Array.isArray(data.results) ? data.results : (data.results && data.results.results) || [];
+const allRows = Array.isArray(data.results) ? data.results : (data.results && data.results.results) || [];
+// failureReason 2 = no answer from the provider; not counted as a failed test.
+const rows = allRows.filter((row) => row.failureReason !== 2);
+const apiErrors = allRows.filter((row) => row.failureReason === 2);
 
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v)) || '';
 const short = (v, n) => text(v).replace(/\s+/g, ' ').slice(0, n);
@@ -20,7 +22,7 @@ const providerName = (provider) => {
 };
 const description = (row) => (row.testCase && row.testCase.description) || row.description || '?';
 const testId = (row) => (description(row).match(/^([A-Z]\d+)/) || [, 'other'])[1];
-const byTest = args.includes('--by-test') || rows.every((r) => /^M\d/.test(description(r)));
+const byTest = args.includes('--by-test');
 const groupName = (row) => (byTest ? testId(row) : testId(row).replace(/\d+$/, ''));
 const toolSequence = (row) =>
   ((row.response && row.response.metadata && row.response.metadata.toolCalls) || []).map((c) => c.name).join(' > ');
@@ -64,12 +66,12 @@ for (const r of rows) {
   failed++;
   const comps = (r.gradingResult && r.gradingResult.componentResults) || [];
   const reasons = comps.filter((c) => !c.pass).map((c) => '  - ' + short(c.reason, 400));
-  const error = r.error || (r.response && r.response.error);
   console.log(`[${providerName(r.provider)}] ${description(r)}`);
-  if (error) console.log('  ERROR: ' + short(error, 400));
   console.log(reasons.length ? reasons.join('\n') : '  - ' + short(r.gradingResult && r.gradingResult.reason, 400));
   console.log('  tools: ' + (toolSequence(r) || '(none)'));
   console.log('  output: ' + short(r.response && r.response.output, 400));
   console.log('');
 }
 console.log(`Failed: ${failed} out of ${rows.length}`);
+if (apiErrors.length) console.log(`API errors, not counted: ${apiErrors.length}`);
+for (const r of apiErrors) console.log(`[${providerName(r.provider)}] ${description(r)}: ${short(r.error, 200)}`);

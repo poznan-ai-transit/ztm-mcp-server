@@ -12,8 +12,17 @@ from services.ztm_static_schedule import ZTMStaticSchedule
 WARSAW = ZoneInfo("Europe/Warsaw")
 
 
+_fixed_today: date | None = None
+
+
+def set_today(day: date | None) -> None:
+    """Fix the day returned by warsaw_today(); None restores the real date."""
+    global _fixed_today
+    _fixed_today = day
+
+
 def warsaw_today() -> date:
-    return datetime.now(WARSAW).date()
+    return _fixed_today or datetime.now(WARSAW).date()
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,7 +6,13 @@ from datetime import date, datetime
 
 import pytest
 
-from services.ztm_schedule_repository import WARSAW, ScheduleEntry, ScheduleRepository
+from services.ztm_schedule_repository import (
+    WARSAW,
+    ScheduleEntry,
+    ScheduleRepository,
+    set_today,
+    warsaw_today,
+)
 from services.ztm_static_schedule import ZTMStaticSchedule
 
 
@@ -104,3 +110,12 @@ def test_invalid_replacement_leaves_published_entries_untouched(entries, invalid
 def test_empty_repository_reports_none_loaded():
     with pytest.raises(ValueError, match="none loaded"):
         ScheduleRepository().for_date(date(2026, 6, 15))
+
+
+def test_today_can_be_fixed_and_restored():
+    set_today(date(2020, 1, 2))
+    try:
+        assert warsaw_today() == date(2020, 1, 2)
+    finally:
+        set_today(None)
+    assert warsaw_today() != date(2020, 1, 2)

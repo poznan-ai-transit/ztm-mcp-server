@@ -1,4 +1,7 @@
-// promptfoo provider: tool-calling loop (OpenRouter + MCP server), returns metadata.toolCalls.
+// Tool-calling loop over OpenRouter and the MCP server, used by both suites.
+// We don't use promptfoo's own OpenRouter provider (0.121.20): it doesn't wait for the MCP connection,
+// so the first requests go out without tools.
+// config: { model, params?, firstResponseOnly? }
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
 
@@ -10,19 +13,27 @@ const REQUEST_TIMEOUT_MS = 90_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-class MultiStepProvider {
+class OpenRouterProvider {
   constructor(options) {
     this.model = options.config.model;
+    this.params = options.config.params ?? {};
+    this.firstResponseOnly = options.config.firstResponseOnly ?? false;
     this.providerId = options.label || options.id;
     this.client = null;
     this.tools = null;
+    this.ready = null;
   }
 
   id() { return this.providerId; }
 
-  async init() {
-    if (this.client) return;
-    const client = new Client({ name: 'promptfoo-multistep', version: '1.0.0' });
+  // Requests start in parallel but share one connection.
+  init() {
+    this.ready ??= this.connect();
+    return this.ready;
+  }
+
+  async connect() {
+    const client = new Client({ name: 'promptfoo-evals', version: '1.0.0' });
     await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL)));
     const { tools } = await client.listTools();
     this.tools = tools.map((t) => ({
@@ -43,7 +54,7 @@ class MultiStepProvider {
             Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ model: this.model, messages, tools: this.tools }),
+          body: JSON.stringify({ ...this.params, model: this.model, messages, tools: this.tools }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (e) {
@@ -82,6 +93,7 @@ class MultiStepProvider {
       const data = await this.complete(messages);
       const msg = data?.choices?.[0]?.message;
       if (!msg) return { error: `OpenRouter: ${JSON.stringify(data?.error || data)}`, metadata: { toolCalls: calls } };
+      if (this.firstResponseOnly) return { output: msg.tool_calls?.length ? msg.tool_calls : msg.content || '' };
       if (!msg.tool_calls?.length) return { output: msg.content || '', metadata: { toolCalls: calls } };
 
       const toolMessages = [];
@@ -114,4 +126,4 @@ class MultiStepProvider {
   }
 }
 
-module.exports = MultiStepProvider;
+module.exports = OpenRouterProvider;

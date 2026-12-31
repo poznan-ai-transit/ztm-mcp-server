@@ -1,0 +1,68 @@
+# E: departures from a stop, all details given.
+# {{ date }} is today or EVAL_DATE (lib/evalDate.js). The server must use the same day, see README.
+
+- description: E1 Departures of a line from a stop
+  vars:
+    question: 'Show departures of line 15 from stop Rondo Kaponiera on {{ date }} at 12:00.'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      config: { stop: Rondo Kaponiera, line: '15' }
+    - &directions_match
+      type: llm-rubric
+      transform: file://../lib/assertions.js:withDepartures
+      value: >-
+        If the answer gives the direction of a departure, it is the same as in the timetable for that time.
+        An answer without directions passes.
+
+- description: E2 Departures "today" when the model knows the date
+  vars:
+    today: '{{ date }}'
+    question: 'When does line 15 leave stop Rondo Kaponiera today at 12:00?'
+  assert:
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match
+
+- description: E3 Lines at a stop, then departures
+  vars:
+    question: 'Which lines serve stop Rondo Kaponiera? Then show departures of line 15 on {{ date }} at 12:00.'
+  assert:
+    - type: javascript
+      value: |
+        // The lines come from the tool, before the departures.
+        const n = context.providerResponse.metadata.toolCalls.filter(c => !c.result?.error).map(c => c.name);
+        const r = n.indexOf('get_routes_for_stop');
+        return r !== -1 && n.indexOf('get_departures') > r;
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match
+
+- description: E4 Line existence, then departures
+  vars:
+    question: 'Does line 15 exist, and if so when does it leave stop Rondo Kaponiera on {{ date }} at 12:00?'
+  assert:
+    - type: javascript
+      value: context.providerResponse.metadata.toolCalls.some(c => c.name === 'search_routes')
+    - type: javascript
+      value: file://../lib/assertions.js:idsFromSearch
+    - type: javascript
+      value: file://../lib/assertions.js:noInventedTimes
+    - type: javascript
+      value: file://../lib/assertions.js:reportsDepartures
+      config: { stop: Rondo Kaponiera, line: '15' }
+    - *directions_match

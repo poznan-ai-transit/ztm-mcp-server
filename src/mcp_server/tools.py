@@ -98,6 +98,8 @@ def search_stops(
     Before calling, obtain a stop name or place from the conversation. If missing, ask
     which stop and wait for the answer. Do not guess a name or use an empty query.
     Prefer exact name matches; keep different-name alternatives separate.
+    Results are similar names, not only exact matches. If the stop you use is spelled
+    differently than the user wrote it, say so in the answer.
     Pass the group's group_id unchanged to get_routes_for_stop or get_departures.
     Blank queries are rejected. Limit caps the number of names and must be from 1 to 100.
     No matching stops returns an empty list, not an error.

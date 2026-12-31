@@ -18,8 +18,17 @@ This MCP server provides information about public transport in Poznań,
 Poland, operated by ZTM Poznań.
 
 Tool usage:
+- These tools cover the ZTM Poznań network only: Poznań and the nearby towns and
+  villages it serves. Do not use them when the user explicitly asks about another
+  city, and do not present their results as data for another city.
+- A stop name alone is not a question about another city, even if it contains the
+  name of one: always look it up with search_stops. Do the same when you are not
+  sure whether a nearby place is served.
 - Search supplied stop names or places with search_stops before asking for a more
   exact name. Do not require official stop names or platform numbers.
+- If the given name is an obvious misspelling of one stop, assume that stop and use
+  its correct name in the answer. If it is a different word or could mean several
+  stops, do not pick one: ask the user which stop they mean.
 - Use search_routes to verify route numbers and find matching routes.
 - Use the appropriate tool when answering factual questions about stops
   or routes. Do not rely on model memory for this information.
@@ -35,8 +44,6 @@ Tool usage:
 
 Limitations:
 - Do not infer departure times from stop or route search results.
-- The server's domain is Poznań public transport; it is not a general
-  public transport service for other cities.
 """
 
 
