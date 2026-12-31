@@ -11,7 +11,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 from openai import OpenAI
 
-ENV_PATH = Path(__file__).parent / "tests" / ".env"
+ENV_PATH = Path(Path(__file__).parent).parent / "evals" / ".env"
 load_dotenv(ENV_PATH)
 
 # Configuration
