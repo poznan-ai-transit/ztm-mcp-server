@@ -102,8 +102,8 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
     sample_gtfs["routes"][0]["route_type"] = "0"
     overnight = next(row for row in sample_gtfs["stop_times"] if row["trip_id"] == "T2")
     overnight["stop_id"] = "S2"
-    first = sample_gtfs["stop_times"][0]
-    sample_gtfs["stop_times"].append({**first, "stop_id": "S2"})
+    second = sample_gtfs["stop_times"][1]
+    sample_gtfs["stop_times"].append({**second, "stop_id": "S1"})
     schedule = ZTMStaticSchedule.load(sample_gtfs)
     repository = ScheduleRepository(
         [
@@ -123,17 +123,42 @@ def test_stop_group_combines_platform_routes_and_departures(sample_gtfs):
     earlier = get_departures(group_id, "R1", "2026-06-12", "05:00", ctx=ctx)
     assert [row["departure_time"] for row in earlier["departures"]] == ["05:38:00", "25:30:00"]
 
-    result = get_departures(group_id, "R1", day, "05:00", limit=3, ctx=ctx)
+    # Each trip stops at both platforms in a row, so only its last departure is listed.
+    result = get_departures(group_id, "R1", day, "05:00", limit=2, ctx=ctx)
     assert result["group_id"] == group_id
-    assert [row["departure_time"] for row in result["departures"]] == [
-        "05:38:00",
-        "05:43:00",
-        "25:30:00",
-    ]
-    assert [row["transport_mode"] for row in result["departures"]] == ["tram"] * 3
+    assert [row["departure_time"] for row in result["departures"]] == ["05:43:00", "25:35:00"]
+    assert [row["transport_mode"] for row in result["departures"]] == ["tram"] * 2
 
     bus = get_departures(group_id, "R2", day, "05:00", ctx=ctx)
     assert [row["transport_mode"] for row in bus["departures"]] == ["bus"]
+
+
+def test_departures_keep_later_return_to_the_same_stop_group(sample_gtfs):
+    sample_gtfs["stops"][2]["stop_name"] = "Rynek"
+    first = sample_gtfs["stop_times"][0]
+    sample_gtfs["stop_times"].append(
+        {
+            **first,
+            "stop_id": "S3",
+            "arrival_time": "06:20:00",
+            "departure_time": "06:20:00",
+            "stop_sequence": "2",
+        }
+    )
+    schedule = ZTMStaticSchedule.load(sample_gtfs)
+
+    result = get_departures(
+        _group_id(schedule, "S1"),
+        "R1",
+        "2026-06-15",
+        "05:00",
+        limit=2,
+        ctx=_ctx_for_schedule(schedule),
+    )
+    assert [(d["trip_id"], d["departure_time"]) for d in result["departures"]] == [
+        ("T1", "05:38:00"),
+        ("T1", "06:20:00"),
+    ]
 
 
 def test_alighting_only_platform_is_not_listed_for_departures(sample_gtfs):
