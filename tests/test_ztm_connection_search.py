@@ -1,11 +1,75 @@
 import copy
-from datetime import datetime
+from datetime import date, datetime
+
+from google.transit import gtfs_realtime_pb2
 
 from services.ztm_connection_search import (
     ConnectionSearchRequest,
     ZTMConnectionSearchService,
 )
+from services.ztm_realtime_delays import POZNAN_TZ, ZTMRealtimeDelays
 from services.ztm_static_schedule import ZTMStaticSchedule
+
+SERVICE_DAY = date(2026, 6, 1)
+
+
+class _FakeRepo:
+    def __init__(self, schedule: ZTMStaticSchedule) -> None:
+        self._schedule = schedule
+
+    def for_date(self, service_day: date) -> ZTMStaticSchedule:
+        return self._schedule
+
+
+def _make_realtime_service(
+    schedule: ZTMStaticSchedule,
+    *,
+    trip_id: str,
+    stop_sequence: int = 0,
+    arrival_delay: int | None = None,
+    departure_delay: int | None = None,
+    stop_relationship: str | None = None,
+    trip_relationship: str | None = None,
+    vehicle_id: str | None = None,
+) -> ZTMRealtimeDelays:
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.timestamp = int(datetime(2026, 6, 1, 5, 30, tzinfo=POZNAN_TZ).timestamp())
+
+    entity = feed.entity.add()
+    entity.id = "rt-1"
+    tu = entity.trip_update
+    tu.timestamp = feed.header.timestamp
+    tu.trip.trip_id = trip_id
+    tu.trip.route_id = "R1"
+    tu.trip.start_date = SERVICE_DAY.strftime("%Y%m%d")
+
+    if vehicle_id is not None:
+        tu.vehicle.id = vehicle_id
+
+    if trip_relationship is not None:
+        tu.trip.schedule_relationship = gtfs_realtime_pb2.TripDescriptor.ScheduleRelationship.Value(
+            trip_relationship
+        )
+
+    if arrival_delay is not None or departure_delay is not None or stop_relationship is not None:
+        stu = tu.stop_time_update.add()
+        stu.stop_sequence = stop_sequence
+        if arrival_delay is not None:
+            stu.arrival.delay = arrival_delay
+        if departure_delay is not None:
+            stu.departure.delay = departure_delay
+        if stop_relationship is not None:
+            stu.schedule_relationship = (
+                gtfs_realtime_pb2.TripUpdate.StopTimeUpdate.ScheduleRelationship.Value(
+                    stop_relationship
+                )
+            )
+
+    rt = ZTMRealtimeDelays(_FakeRepo(schedule))
+    snapshot = rt._build_snapshot(feed)
+    with rt._snapshot_lock:
+        rt._snapshot = snapshot
+    return rt
 
 
 def _group_id(schedule: ZTMStaticSchedule, stop_name: str) -> str:
@@ -227,3 +291,107 @@ def test_transfer_across_platforms_in_same_stop_group(sample_gtfs):
     assert journey.transfers == 1
     assert journey.legs[0].to_stop_id == "S2"
     assert journey.legs[1].from_stop_id == "S2B"
+
+
+# ---------------------------------------------------------------------------
+# Realtime overlay tests
+# ---------------------------------------------------------------------------
+
+
+def test_realtime_delay_updates_times_and_vehicle_id(sample_schedule):
+    rt = _make_realtime_service(
+        sample_schedule,
+        trip_id="T1",
+        stop_sequence=0,
+        arrival_delay=120,
+        vehicle_id="3011",
+    )
+    service = ZTMConnectionSearchService(schedule=sample_schedule, realtime_service=rt)
+
+    results = service.search_connections(
+        ConnectionSearchRequest(
+            from_group_id=_group_id(sample_schedule, "Rynek"),
+            to_group_id=_group_id(sample_schedule, "Żabinko"),
+            departure_time=datetime(2026, 6, 1, 5, 30),
+            max_transfers=0,
+        )
+    )
+
+    assert len(results) == 1
+    journey = results[0]
+    assert journey.realtime is True
+
+    leg = journey.legs[0]
+    assert leg.trip_id == "T1"
+    assert leg.realtime is True
+    assert leg.departure_delay_seconds == 120
+    assert leg.arrival_delay_seconds == 120
+    assert leg.scheduled_departure_time == datetime(2026, 6, 1, 5, 38)
+    assert leg.scheduled_arrival_time == datetime(2026, 6, 1, 5, 43)
+    assert leg.departure_time == datetime(2026, 6, 1, 5, 40)
+    assert leg.arrival_time == datetime(2026, 6, 1, 5, 45)
+    assert leg.vehicle_id == "3011"
+
+
+def test_realtime_cancelled_trip_is_excluded(sample_schedule):
+    rt = _make_realtime_service(
+        sample_schedule,
+        trip_id="T1",
+        trip_relationship="CANCELED",
+    )
+    service = ZTMConnectionSearchService(schedule=sample_schedule, realtime_service=rt)
+
+    results = service.search_connections(
+        ConnectionSearchRequest(
+            from_group_id=_group_id(sample_schedule, "Rynek"),
+            to_group_id=_group_id(sample_schedule, "Dworzec"),
+            departure_time=datetime(2026, 6, 1, 5, 30),
+            max_transfers=1,
+        )
+    )
+
+    assert results == []
+
+
+def test_realtime_skipped_stop_blocks_segment(sample_schedule):
+    rt = _make_realtime_service(
+        sample_schedule,
+        trip_id="T1",
+        stop_sequence=0,
+        stop_relationship="SKIPPED",
+    )
+    service = ZTMConnectionSearchService(schedule=sample_schedule, realtime_service=rt)
+
+    results = service.search_connections(
+        ConnectionSearchRequest(
+            from_group_id=_group_id(sample_schedule, "Rynek"),
+            to_group_id=_group_id(sample_schedule, "Żabinko"),
+            departure_time=datetime(2026, 6, 1, 5, 30),
+            max_transfers=0,
+        )
+    )
+
+    assert all(leg.trip_id != "T1" for journey in results for leg in journey.legs)
+
+
+def test_realtime_delay_breaks_transfer(sample_schedule):
+    # T1 scheduled to arrive at S2 at 05:43, T3 departs S2 at 06:10 (27 min gap).
+    # Delay T1 by 30 min (1800s) -> arrives at 06:13, missing T3.
+    rt = _make_realtime_service(
+        sample_schedule,
+        trip_id="T1",
+        stop_sequence=0,
+        arrival_delay=1800,
+    )
+    service = ZTMConnectionSearchService(schedule=sample_schedule, realtime_service=rt)
+
+    results = service.search_connections(
+        ConnectionSearchRequest(
+            from_group_id=_group_id(sample_schedule, "Rynek"),
+            to_group_id=_group_id(sample_schedule, "Dworzec"),
+            departure_time=datetime(2026, 6, 1, 5, 30),
+            max_transfers=1,
+        )
+    )
+
+    assert results == []

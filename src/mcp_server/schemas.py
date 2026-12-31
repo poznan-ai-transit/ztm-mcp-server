@@ -73,7 +73,10 @@ class ScheduledDeparture(TypedDict):
     stop_sequence: int
 
     realtime: bool
-    departure_delay: int | None
+    departure_delay_seconds: Annotated[
+        int | None,
+        Field(description="Live departure delay in seconds (negative = early, positive = late)."),
+    ]
     realtime_departure_datetime: str | None
     realtime_status: str | None
     cancelled: bool
