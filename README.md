@@ -81,6 +81,11 @@ PORT=8000
 
 ## Demo running
 
+To use demo and evaluations, you need an openrouter API key. Create .env file in evals folder and paste inside
+```bash
+OPENROUTER_API_KEY=your-key
+```
+Then run
 ```bash
 pip install -r requirements-demo.txt
 streamlit run src/demo.py
